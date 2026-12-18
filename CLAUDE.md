@@ -2,7 +2,7 @@
 
 A map of rentals around UB South Campus (Buffalo, NY) for students. Click a house to see bedrooms,
 walk time to campus, whether it's a registered rental, code violations and who owns it.
-Live at https://teagieboy.github.io/rent-it/ (GitHub Pages, deploys from `main`).
+Live at https://teagieboy.github.io/rent-it/ (GitHub Pages, published by a GitHub Action from `main`).
 
 The owner, Teague, is new to coding and learning as he goes. Explain changes in plain words,
 keep commits small with clear messages, and say what to check after each change.
@@ -15,7 +15,13 @@ keep commits small with clear messages, and say what to check after each change.
   4 draw map, 5 full record, 6 owner view, 7 search, 8 links (#h= #o= #c= #how),
   9 opening screen, 10 filters, 11 corrections, 12 transit).
 
-## Data (all public, fetched live in the browser today)
+## Data (all public)
+- Loading: a nightly GitHub Action (`.github/workflows/snapshot.yml`) runs `scripts/make-snapshot.mjs`, which asks
+  the city and FEMA the big questions and saves `data/snapshot.json` (~7 MB, ~1.3 MB gzipped; outlines packed as
+  integer steps in millionths of a degree). The Action publishes the site plus snapshot to Pages; the snapshot is
+  not committed (`data/` is in .gitignore). If the snapshot is missing, index.html asks the city live (slow).
+  The questions exist twice (index.html STEP 2/3 and the script): change both together.
+  Per-house questions (full record, owner view) still go to the city live.
 - City of Buffalo open data, `https://data.buffalony.gov/resource/<id>.json`, joined by SBL (parcel ID):
   - `4t8s-9yih` 2026 Assessment Roll: address, lat/long, front/depth, `of_beds`, owner1, mail3, property class, year built
   - `ivrf-k9vm` Code Violations: status ACTIVE/COMPLIED, description, date, comments
@@ -63,8 +69,7 @@ North Campus and most of Main Street between the campuses are in the Town of Amh
    Decide later whether a house-by-house map fits.
 
 ## To do, in order (from a walkthrough of the live site, Dec 2026)
-1. Load is far too slow (~45 s; the violations group-by alone ~17 s). Precompute a data snapshot (JSON)
-   with a nightly GitHub Action and load that instead of hitting the city API from every visitor.
+1. DONE (Dec 2026): load was ~45 s; now a nightly snapshot, ~3.5 s in testing. Needs Pages source set to "GitHub Actions".
 2. No results list: after filtering, matches are hard to find. Add a list sorted by walk time,
    linked to the map (hover/click highlights), and zoom to results.
 3. With no filters, ~6,000 houses are green, so the map doesn't help choose. "places for rent match" implies availability.
