@@ -313,7 +313,7 @@ function useCity({properties, ownHomes, active, closed, rentals}) {
     h.problems.push({level: LEVEL[kindOf(v)], text: v.description, last: v.last});
   }
   for (const h of houses.values()) {
-    h.tier = h.ownerHome ? 'home' : h.rental ? 'rent' : 'maybe';         // for rent, probably for rent, or not
+    h.tier = h.ownerHome ? 'home' : h.rental ? 'rent' : 'maybe';         // a rental, maybe a rental, or the owner's home
     h.official = {beds: h.beds, tier: h.tier};                          // what the city says, before anyone's correction
     h.safety = h.problems.some(p => p.level === 'safety');
   }
@@ -643,11 +643,11 @@ function showPopup(h) {
   const rent = fix?.rent ? `<p><b>$${fix.rent.toLocaleString()} a month</b> for the whole house${h.beds ? `, about $${Math.round(fix.rent / h.beds).toLocaleString()} per bedroom` : ''}${fix.includes?.length ? ` · includes ${fix.includes.join(', ')}` : ''}</p>` : '';
   const fixButton = '<button class="fix">Suggest a correction</button>';
   if (h.tier === 'home') {
-    card.innerHTML = `${x}<div class="pop"><h2>${safe(nameOf(h))}</h2><span class="soft">${safe(h.area)}</span><p><span class="tag">Not for rent</span>${mine}</p><p>${fix ? 'You marked this as the owner’s home.' : 'Looks like the owner’s home.'}</p>${fixButton}</div>`;
+    card.innerHTML = `${x}<div class="pop"><h2>${safe(nameOf(h))}</h2><span class="soft">${safe(h.area)}</span><p><span class="tag">Not a rental</span>${mine}</p><p>${fix ? 'You marked this as the owner’s home.' : 'Looks like the owner’s home.'}</p>${fixButton}</div>`;
   } else {
     card.innerHTML = `${x}<div class="pop">
     <h2>${safe(nameOf(h))}</h2><span class="soft">${safe(h.area)}</span>
-    <p><span class="tag" style="background:${h.tier === 'rent' ? 'var(--for)' : '#a6e9c4'};color:#000">${h.tier === 'rent' ? 'For rent' : 'Probably for rent'}</span>${mine}</p>
+    <p><span class="tag" style="background:${h.tier === 'rent' ? 'var(--for);color:#000' : MAYBE + ';color:#fff'}">${h.tier === 'rent' ? 'Rental' : 'Maybe a rental'}</span>${mine}</p>
     <p><b>${size}</b></p>${rent}
     <p>${h.open ? `<span class="tag ${h.kind}">${h.open} active</span> ` : ''}${h.closed ? `<span class="tag closed">${h.closed} closed</span>` : ''}${h.open || h.closed ? '' : '<span class="tag">No violations on record</span>'}</p>
     ${h.problems.length ? `<ul>${h.problems.slice(0, 3).map(p => `<li><i style="background:${COLORS[p.level]}"></i><span>${safe(title(p.text) || 'No description')} <span class="soft">${safe((p.last || '').slice(0, 4))}</span></span></li>`).join('')}</ul>${more > 0 ? `<span class="soft">and ${more} more</span>` : ''}` : ''}
@@ -796,9 +796,10 @@ function walkTo(h) {
   return Math.max(1, Math.round(best * 1.3 / 80));                         // streets aren't straight; people walk ~80 m a minute
 }
 
-const FOR = '#39d98a', MAYBE = '#a6e9c4', NOT = '#25282e', MISS = '#3d424b';
+// MAYBE is a dim green on purpose: houses we're less sure about should step back, not stand out
+const FOR = '#39d98a', MAYBE = '#1f5c3f', NOT = '#25282e', MISS = '#3d424b';
 const want = {beds: 0, walk: 0, safe: false, reg: false};
-let mode = 'rent';                                     // 'rent' colors by for rent, 'problems' by violations
+let mode = 'rent';                                     // 'rent' colors by rental or not, 'problems' by violations
 
 const fits = h => h.tier !== 'home' && (!want.beds || h.beds >= want.beds) && (!want.walk || h.walk <= want.walk) && (!want.safe || !h.safety) && (!want.reg || h.tier === 'rent');
 
@@ -813,10 +814,10 @@ function applyFilters() {
   const color = ['case', ['==', ['get', 'tier'], 'home'], NOT, ['all', ...rules], look, MISS];
   map.setPaintProperty('houses', 'fill-color', color);
   map.setPaintProperty('dots', 'circle-color', color);
-  map.setPaintProperty('numbers', 'text-color', ['case', ['all', ...rules], '#000', '#8a919c']);
+  map.setPaintProperty('numbers', 'text-color', ['case', ['!', ['all', ...rules]], '#8a919c', mode === 'rent' && ['==', ['get', 'tier'], 'maybe'], '#cfe9da', '#000']);
 
   const on = Object.values(want).filter(Boolean).length, count = [...houses.values()].filter(fits).length;
-  $('fnum').textContent = `${count.toLocaleString()} ${count === 1 ? 'place' : 'places'} for rent match`;
+  $('fnum').textContent = `${count.toLocaleString()} ${count === 1 ? 'rental matches' : 'rentals match'}`;
   $('fsum').textContent = on ? `${on} on · ${count.toLocaleString()} match` : '';
   $('clear').hidden = !on;
   drawKey(on);
@@ -826,10 +827,10 @@ function applyFilters() {
 function drawKey(on) {
   const row = (color, label) => `<button tabindex="-1" style="cursor:default"><i style="background:${color}"></i>${label}</button>`;
   $('key').innerHTML = `<div class="mode" role="group" aria-label="Color by">
-      <button data-m="rent" aria-pressed="${mode === 'rent'}">For rent</button><button data-m="problems" aria-pressed="${mode === 'problems'}">Problems</button></div>` +
-    (mode === 'rent' ? row(FOR, 'For rent') + row(MAYBE, 'Probably for rent')
+      <button data-m="rent" aria-pressed="${mode === 'rent'}">Rentals</button><button data-m="problems" aria-pressed="${mode === 'problems'}">Problems</button></div>` +
+    (mode === 'rent' ? row(FOR, 'Rental') + row(MAYBE, 'Maybe a rental')
       : ['safety', 'living', 'minor', 'closed', 'none'].map(k => row(COLORS[k], LABELS[k])).join('')) +
-    (on ? row(MISS, 'Doesn’t match your filters') : '') + row(NOT, 'Not for rent: owner’s home') +
+    (on ? row(MISS, 'Doesn’t match your filters') : '') + row(NOT, 'Not a rental: owner’s home') +
     `<div class="stops">${Object.entries(TRANSIT).map(([k, t]) => `<button data-t="${k}" aria-pressed="${showing[k]}"><i style="background:${t.color}"></i>${t.short}</button>`).join('')}</div>` +
     `<p>Not necessarily available now.</p><a href="#how">How it works</a>`;
   $('key').querySelectorAll('[data-m]').forEach(b => b.onclick = () => { mode = b.dataset.m; applyFilters(); });
@@ -882,7 +883,7 @@ function showResults(fresh) {
   if (!listOpen) return;
   $('rlist').innerHTML = all.slice(0, listed).map(h => `<li><button data-id="${safe(h.sbl)}">
       <i style="background:${h.tier === 'rent' ? FOR : MAYBE}"></i>
-      <span><b>${safe(nameOf(h))}</b><small>${h.beds ? h.beds + ' bedrooms' : 'Bedrooms unknown'} · ${h.tier === 'rent' ? 'Registered rental' : 'Probably for rent'}</small></span>
+      <span><b>${safe(nameOf(h))}</b><small>${h.beds ? h.beds + ' bedrooms' : 'Bedrooms unknown'} · ${h.tier === 'rent' ? 'Registered rental' : 'Maybe a rental'}</small></span>
       ${h.safety ? '<em>Safety issue</em>' : ''}<span class="walk">${h.walk} min</span></button></li>`).join('');
   $('rmore').textContent = `Show more (${Math.min(PAGE, all.length - listed).toLocaleString()} of ${(all.length - listed).toLocaleString()} left)`;
   $('rlist').querySelectorAll('button').forEach(b => {
