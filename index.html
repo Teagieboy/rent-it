@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Rent it!</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#050505">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800;900&display=swap">
 <!-- MapLibre is a free map library. It handles dragging, zooming and drawing. -->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
@@ -38,13 +42,13 @@ a{color:#9cc8ff}.soft{color:var(--soft)}
 /* the opening */
 #intro{position:fixed;inset:0;z-index:10;background:#000;display:grid;place-content:center;justify-items:center}
 #intro.gone{pointer-events:none;background:transparent;transition:background 1s .25s}
-#name{position:relative;display:flex;border:0;background:none;padding:.1em .15em 0;font-weight:900;font-size:clamp(64px,17vw,230px);line-height:1;letter-spacing:-.02em;cursor:default;white-space:pre;opacity:0;transition:opacity .5s}
+#name{position:relative;display:block;width:clamp(260px,64vw,720px);border:0;background:none;padding:0;cursor:default;opacity:0;transition:opacity .5s}
 #name.show{opacity:1}
-#name span{position:relative;color:transparent;-webkit-text-stroke:2px #5b5f69}
-/* a second copy of each letter sits on top, revealed from the bottom up by --fill */
-#name span::after{content:attr(data-l);position:absolute;inset:0;color:var(--minor);-webkit-text-stroke:0;clip-path:inset(calc(100% - var(--fill,0)*100%) -10% 0 -10%)}
-#name span.full{animation:hop .45s ease-out}
-@keyframes hop{40%{transform:translateY(-.07em)}}
+#name svg{display:block;width:100%;height:auto}
+/* a lit copy of the logo sits on top of a dim one, revealed from the bottom up by --fill */
+#name .lit{position:absolute;inset:0;clip-path:inset(calc(100% - var(--fill,0)*100%) -2% 0 -2%)}
+#name.full .lit .bang{animation:hop .45s ease-out;transform-box:fill-box}
+@keyframes hop{40%{transform:translateY(-14%)}}
 #name.ready{cursor:pointer;animation:breathe 2.2s ease-in-out infinite}
 #name:focus-visible{outline:none}#name.ready:focus-visible + #hint{text-decoration:underline;text-underline-offset:5px}
 #name.ready:hover{filter:brightness(1.12)}
@@ -66,7 +70,7 @@ a{color:#9cc8ff}.soft{color:var(--soft)}
 #key i{width:15px;height:15px;border-radius:3px;flex:none}#key a{display:inline-block;padding:8px 8px 4px}
 .maplibregl-ctrl-bottom-right .maplibregl-ctrl-group{margin:0 6px 8px 0}
 @media(min-width:701px){.busy #key{display:none}}
-#logo{position:absolute;top:14px;left:18px;z-index:3;border:0;background:none;padding:4px 2px 0;font-weight:900;font-size:34px;line-height:1;letter-spacing:-.02em;color:var(--minor);cursor:pointer;text-shadow:0 2px 14px #000}
+#logo{position:absolute;top:12px;left:14px;z-index:3;border:0;border-radius:12px;background:rgba(5,5,5,.82);padding:8px 12px 6px;cursor:pointer;line-height:0;box-shadow:0 4px 20px #000}#logo img{display:block;width:112px;height:auto}#logo:hover{background:#050505}
 /* filter, under the search bar */
 #filters{position:absolute;top:76px;right:16px;width:min(360px,calc(100% - 32px));max-height:calc(100% - 110px);min-height:52px;overflow:auto;background:var(--box);border:1px solid var(--line);border-radius:16px;z-index:3;font-size:14px}
 #ftop{display:flex;align-items:center;gap:8px;width:100%;min-height:50px;padding:3px 16px 0;border:0;background:none;cursor:pointer;text-align:left;font-weight:800;font-size:15px}
@@ -82,7 +86,7 @@ a{color:#9cc8ff}.soft{color:var(--soft)}
 #fcount{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
 #fcount b{font-size:16px}#clear{min-height:36px;padding:2px 14px 0;border:1px solid var(--line);border-radius:18px;background:none;cursor:pointer}
 /* the summary card, under the logo */
-#card{position:absolute;top:66px;left:16px;width:min(340px,calc(100% - 32px));background:var(--box);border:1px solid var(--line);border-radius:16px;padding:16px 18px;z-index:4;box-shadow:0 10px 40px #000;font-size:15px;line-height:1.4;max-height:calc(100% - 370px);min-height:200px;overflow:auto}
+#card{position:absolute;top:104px;left:16px;width:min(340px,calc(100% - 32px));background:var(--box);border:1px solid var(--line);border-radius:16px;padding:16px 18px;z-index:4;box-shadow:0 10px 40px #000;font-size:15px;line-height:1.4;max-height:calc(100% - 370px);min-height:200px;overflow:auto}
 #card[hidden]{display:none}#card .x{float:right;width:40px;height:40px;margin:-8px -8px 0 0;border:0;border-radius:50%;background:#2b2e35;font-size:22px;cursor:pointer}
 .mode{display:flex;gap:4px;padding:4px;margin-bottom:6px;background:#1b1d22;border-radius:10px}
 .mode button{flex:1;justify-content:center;min-height:32px!important;border-radius:7px!important}.mode button[aria-pressed=true]{background:#33363e!important;font-weight:700}
@@ -123,7 +127,7 @@ a{color:#9cc8ff}.soft{color:var(--soft)}
 #fixform fieldset label{display:inline-flex;align-items:center;gap:8px;margin:8px 16px 0 0;font-weight:400;min-height:32px}#fixform input[type=radio],#fixform input[type=checkbox]{width:18px;height:18px;accent-color:#39d98a}
 .src{padding-left:20px;margin:6px 0}.src li{margin-bottom:6px}details{margin-top:20px;color:var(--soft);font-size:14px}summary{cursor:pointer;min-height:36px}
 #log{padding-left:22px}#log li{margin-bottom:14px}#log code{display:block;font-size:13px;overflow-wrap:anywhere}
-@media(max-width:700px){#logo{font-size:26px;top:22px;left:14px}#form{width:calc(100% - 136px);right:12px;top:12px}#filters{top:70px;right:12px;left:12px;width:auto;max-height:calc(100% - 250px)}
+@media(max-width:700px){#logo{top:12px;left:12px;padding:6px 9px 4px}#logo img{width:92px}#form{width:calc(100% - 136px);right:12px;top:12px}#filters{top:90px;right:12px;left:12px;width:auto;max-height:calc(100% - 250px)}
   #card{top:auto;left:0;bottom:0;width:100%;max-height:60%;border-radius:18px 18px 0 0;z-index:6}#panel{top:auto;left:0;bottom:0;width:100%;height:66%;border-radius:18px 18px 0 0}.busy #key{display:none}
   #key{left:16px;right:16px;width:auto;display:flex;flex-wrap:wrap}#key button{width:50%;font-size:13px}#key .mode{width:100%}#key .mode button{width:auto}}
 @media(prefers-reduced-motion:reduce){*,*::after{animation:none!important}#intro.gone #name{transform:none}}
@@ -132,7 +136,7 @@ a{color:#9cc8ff}.soft{color:var(--soft)}
 
 <body>
 <div id="map"></div>
-<button id="logo" aria-label="Rent it! Back to the start">Rent it!</button>
+<button id="logo" aria-label="Rent it! Back to the start"><img src="logo.svg" alt="" width="112" height="68"></button>
 <form id="form" role="search">
   <input id="box" list="streets" aria-label="Find a street or address" placeholder="Find a street or address" autocomplete="off">
   <datalist id="streets"></datalist>
@@ -909,18 +913,14 @@ function showStop(kind, p) {
 --------------------------------------------------------------------- */
 let steps = 8, done = 0, drawn = 0;
 function step() { done++; }
-$('name').innerHTML = [...'Rent it!'].map(l => `<span data-l="${l}">${l}</span>`).join('');
-const letters = [...$('name').children].filter(s => s.dataset.l !== ' ');
+$('name').innerHTML = `<svg class="dim" viewBox="0 0 360 220" aria-hidden="true"><path d="M8 124 L174 44 L352 132" fill="none" stroke="#2b2e35" stroke-width="13" stroke-linecap="round"/><path class="bang" d="M306 58 H330 L326 162 H310 Z" fill="#2b2e35" stroke="#000" stroke-width="10" stroke-linejoin="round" paint-order="stroke"/><rect class="bang" x="306" y="174" width="24" height="24" rx="2" fill="#2b2e35"/><path d="M25.5 198.0V146.9H40.5V151.6Q41.650000000000006 149.25 44.6 147.475Q47.55 145.7 50.300000000000004 145.7Q56.25 145.7 60.300000000000004 150.2L58.300000000000004 163.8Q56.0 161.75 53.925 160.925Q51.85 160.1 49.3 160.1Q46.45 160.1 44.5 161.3Q42.55 162.5 41.525 164.85Q40.5 167.2 40.5 170.6V198.0ZM87.9 199.2Q80.3 199.2 74.82499999999999 196.0Q69.35 192.8 66.425 186.8Q63.5 180.8 63.5 172.4Q63.5 164.25 66.475 158.25Q69.45 152.25 74.92500000000001 148.975Q80.4 145.7 87.9 145.7Q94.4 145.7 99.625 148.325Q104.85 150.95 107.925 156.325Q111.0 161.7 111.0 169.9Q111.0 171.3 110.95 173.375Q110.9 175.45 110.6 177.5H78.1Q78.1 180.25 79.3 182.275Q80.5 184.3 82.7 185.4Q84.9 186.5 87.9 186.5Q91.80000000000001 186.5 94.42500000000001 185.25Q97.05000000000001 184.0 99.5 181.1L108.1 189.7Q104.5 194.05 99.55 196.625Q94.6 199.2 87.9 199.2ZM78.3 166.3H96.7Q96.30000000000001 163.65 95.15 161.9Q94.0 160.15 92.1 159.275Q90.2 158.4 87.5 158.4Q83.85 158.4 81.35 160.5Q78.85 162.6 78.3 166.3ZM120.0 198.0V146.9H135.0V151.6Q137.5 148.65 141.0 147.175Q144.5 145.7 149.0 145.7Q157.1 145.7 161.85 150.75Q166.6 155.8 166.6 164.5V198.0H151.6V171.9Q151.6 165.5 149.825 162.85Q148.05 160.2 143.7 160.2Q139.15 160.2 137.075 162.95Q135.0 165.7 135.0 171.7V198.0ZM193.4 199.2Q186.75 199.2 183.52499999999998 195.7Q180.29999999999998 192.2 180.29999999999998 185.1V160.1H173.4V146.9H180.29999999999998V132.89999999999998L195.2 125.8V146.9H206.1V160.1H195.2V183.3Q195.2 184.8 195.975 185.60000000000002Q196.75 186.4 198.35 186.4Q202.2 186.4 206.8 184.4L205.1 196.9Q202.7 198.0 199.825 198.6Q196.95 199.2 193.4 199.2ZM238.4 198.0V146.9H253.4V198.0ZM245.9 142.4Q242.4 142.4 239.85000000000002 139.85000000000002Q237.3 137.3 237.3 133.8Q237.3 130.35 239.8 127.875Q242.3 125.39999999999999 245.9 125.39999999999999Q249.60000000000002 125.39999999999999 252.05 127.82499999999999Q254.5 130.25 254.5 133.8Q254.5 137.4 252.0 139.9Q249.5 142.4 245.9 142.4ZM280.8 199.2Q274.15 199.2 270.92499999999995 195.7Q267.7 192.2 267.7 185.1V160.1H260.8V146.9H267.7V132.89999999999998L282.6 125.8V146.9H293.5V160.1H282.6V183.3Q282.6 184.8 283.375 185.60000000000002Q284.15 186.4 285.75 186.4Q289.6 186.4 294.2 184.4L292.5 196.9Q290.1 198.0 287.225 198.6Q284.35 199.2 280.8 199.2Z" fill="#2b2e35"/></svg><svg class="lit" viewBox="0 0 360 220" aria-hidden="true"><path d="M8 124 L174 44 L352 132" fill="none" stroke="#f5f5f4" stroke-width="13" stroke-linecap="round"/><path class="bang" d="M306 58 H330 L326 162 H310 Z" fill="#3ddc84" stroke="#000" stroke-width="10" stroke-linejoin="round" paint-order="stroke"/><rect class="bang" x="306" y="174" width="24" height="24" rx="2" fill="#3ddc84"/><path d="M25.5 198.0V146.9H40.5V151.6Q41.650000000000006 149.25 44.6 147.475Q47.55 145.7 50.300000000000004 145.7Q56.25 145.7 60.300000000000004 150.2L58.300000000000004 163.8Q56.0 161.75 53.925 160.925Q51.85 160.1 49.3 160.1Q46.45 160.1 44.5 161.3Q42.55 162.5 41.525 164.85Q40.5 167.2 40.5 170.6V198.0ZM87.9 199.2Q80.3 199.2 74.82499999999999 196.0Q69.35 192.8 66.425 186.8Q63.5 180.8 63.5 172.4Q63.5 164.25 66.475 158.25Q69.45 152.25 74.92500000000001 148.975Q80.4 145.7 87.9 145.7Q94.4 145.7 99.625 148.325Q104.85 150.95 107.925 156.325Q111.0 161.7 111.0 169.9Q111.0 171.3 110.95 173.375Q110.9 175.45 110.6 177.5H78.1Q78.1 180.25 79.3 182.275Q80.5 184.3 82.7 185.4Q84.9 186.5 87.9 186.5Q91.80000000000001 186.5 94.42500000000001 185.25Q97.05000000000001 184.0 99.5 181.1L108.1 189.7Q104.5 194.05 99.55 196.625Q94.6 199.2 87.9 199.2ZM78.3 166.3H96.7Q96.30000000000001 163.65 95.15 161.9Q94.0 160.15 92.1 159.275Q90.2 158.4 87.5 158.4Q83.85 158.4 81.35 160.5Q78.85 162.6 78.3 166.3ZM120.0 198.0V146.9H135.0V151.6Q137.5 148.65 141.0 147.175Q144.5 145.7 149.0 145.7Q157.1 145.7 161.85 150.75Q166.6 155.8 166.6 164.5V198.0H151.6V171.9Q151.6 165.5 149.825 162.85Q148.05 160.2 143.7 160.2Q139.15 160.2 137.075 162.95Q135.0 165.7 135.0 171.7V198.0ZM193.4 199.2Q186.75 199.2 183.52499999999998 195.7Q180.29999999999998 192.2 180.29999999999998 185.1V160.1H173.4V146.9H180.29999999999998V132.89999999999998L195.2 125.8V146.9H206.1V160.1H195.2V183.3Q195.2 184.8 195.975 185.60000000000002Q196.75 186.4 198.35 186.4Q202.2 186.4 206.8 184.4L205.1 196.9Q202.7 198.0 199.825 198.6Q196.95 199.2 193.4 199.2ZM238.4 198.0V146.9H253.4V198.0ZM245.9 142.4Q242.4 142.4 239.85000000000002 139.85000000000002Q237.3 137.3 237.3 133.8Q237.3 130.35 239.8 127.875Q242.3 125.39999999999999 245.9 125.39999999999999Q249.60000000000002 125.39999999999999 252.05 127.82499999999999Q254.5 130.25 254.5 133.8Q254.5 137.4 252.0 139.9Q249.5 142.4 245.9 142.4ZM280.8 199.2Q274.15 199.2 270.92499999999995 195.7Q267.7 192.2 267.7 185.1V160.1H260.8V146.9H267.7V132.89999999999998L282.6 125.8V146.9H293.5V160.1H282.6V183.3Q282.6 184.8 283.375 185.60000000000002Q284.15 186.4 285.75 186.4Q289.6 186.4 294.2 184.4L292.5 196.9Q290.1 198.0 287.225 198.6Q284.35 199.2 280.8 199.2Z" fill="#f5f5f4"/></svg>`;
 
 function fillName(finished) {
   const tick = () => {
     const target = Math.min(done / steps, 1);
     drawn += Math.min((target - drawn) * .07 + .0006, .02);          // ease toward the target so it never jumps
     if (done < steps) drawn = Math.min(drawn, .97);
-    letters.forEach((l, i) => {
-      const fill = Math.max(0, Math.min(1, drawn * letters.length - i));
-      l.style.setProperty('--fill', fill); if (fill === 1) l.classList.add('full');
-    });
+    $('name').style.setProperty('--fill', Math.min(drawn, 1)); if (drawn >= 1) $('name').classList.add('full');
     drawn >= 1 ? finished() : requestAnimationFrame(tick);
   };
   tick();
@@ -951,7 +951,7 @@ function diveIn() {
     step();
     await full;
     const name = $('name'); name.disabled = false; name.classList.add('ready'); name.setAttribute('aria-label', 'Rent it! Open the map'); name.onclick = diveIn; name.focus({preventScroll: true});
-    $('hint').textContent = 'Click the name'; $('hint').classList.add('show');
+    $('hint').textContent = 'Click the logo'; $('hint').classList.add('show');
   } catch (problem) {
     $('hint').style.height = 'auto'; $('hint').classList.add('show');
     $('hint').textContent = 'Couldn’t load the map. If this is a preview, download the file and open it in your browser. Details: ' + problem.message;
