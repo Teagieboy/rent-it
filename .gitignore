@@ -1,0 +1,6 @@
+# Computer clutter Git should ignore
+.DS_Store
+Thumbs.db
+desktop.ini
+# Secrets, if we ever add a database
+.env

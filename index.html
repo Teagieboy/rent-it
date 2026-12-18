@@ -1,0 +1,962 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rent it!</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800;900&display=swap">
+<!-- MapLibre is a free map library. It handles dragging, zooming and drawing. -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+
+<!-- =====================================================================
+  HOW THIS FILE IS ORGANISED
+  STYLE   how things look      PAGE   the empty boxes      SCRIPT   what happens
+    Step 1  ask the city for data
+    Step 2  load every property and rate it
+    Step 3  match each property to a real building outline
+    Step 4  draw the dark map, and the small pop-up
+    Step 5  the full record
+    Step 6  the owner's other houses
+    Step 7  search
+    Step 8  decide which side panel to show
+    Step 9  the opening: fill in the name, then dive in
+    Step 10 the filter: bedrooms, walk to campus, safety
+    Step 11 corrections from people who know the house
+    Step 12 bus, Metro and Stampede stops                    <- new
+====================================================================== -->
+<style>
+:root{color-scheme:dark;--ink:#f4f5f7;--soft:#a4abb8;--box:#101114f2;--line:#2c2f36;
+  --safety:#ff5a50;--living:#ff9f1c;--minor:#ffe14d;--closed:#5aa5ff;--none:#8e97a8;--home:#343840;--for:#39d98a}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;overflow:hidden}
+body{margin:0;background:#000;color:var(--ink);font:16px/1.5 Overpass,system-ui,sans-serif}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--minor);outline-offset:3px}
+a{color:#9cc8ff}.soft{color:var(--soft)}
+#map{position:absolute;inset:0;background:#000}
+
+/* the opening */
+#intro{position:fixed;inset:0;z-index:10;background:#000;display:grid;place-content:center;justify-items:center}
+#intro.gone{pointer-events:none;background:transparent;transition:background 1s .25s}
+#name{position:relative;display:flex;border:0;background:none;padding:.1em .15em 0;font-weight:900;font-size:clamp(64px,17vw,230px);line-height:1;letter-spacing:-.02em;cursor:default;white-space:pre;opacity:0;transition:opacity .5s}
+#name.show{opacity:1}
+#name span{position:relative;color:transparent;-webkit-text-stroke:2px #5b5f69}
+/* a second copy of each letter sits on top, revealed from the bottom up by --fill */
+#name span::after{content:attr(data-l);position:absolute;inset:0;color:var(--minor);-webkit-text-stroke:0;clip-path:inset(calc(100% - var(--fill,0)*100%) -10% 0 -10%)}
+#name span.full{animation:hop .45s ease-out}
+@keyframes hop{40%{transform:translateY(-.07em)}}
+#name.ready{cursor:pointer;animation:breathe 2.2s ease-in-out infinite}
+#name:focus-visible{outline:none}#name.ready:focus-visible + #hint{text-decoration:underline;text-underline-offset:5px}
+#name.ready:hover{filter:brightness(1.12)}
+@keyframes breathe{50%{transform:scale(1.025)}}
+#intro.gone #name{animation:none;transform:scale(16);opacity:0;transition:transform 1.3s cubic-bezier(.6,0,.9,.4),opacity .55s .65s}
+#fine{max-width:52ch;margin:28px 22px 0;text-align:center;font-size:14px;line-height:1.55;color:var(--soft);opacity:0;transition:opacity .8s .3s}#name.show ~ #fine{opacity:1}#intro.gone #fine{opacity:0;transition-delay:0s}
+#hint{height:26px;margin:16px 20px 0;text-align:center;color:var(--soft);opacity:0;transition:opacity .6s}#hint.show{opacity:1}#intro.gone #hint{opacity:0}
+
+/* things floating over the map */
+#form{position:absolute;top:16px;right:16px;width:min(360px,calc(100% - 32px));display:flex;background:var(--box);border:1px solid var(--line);border-radius:26px;box-shadow:0 8px 30px #000a;z-index:3}
+#form:focus-within{border-color:var(--minor)}
+#box{flex:1;height:50px;padding:3px 4px 0 20px;border:0;background:none;outline:none}#box::placeholder{color:var(--soft)}#box::-webkit-calendar-picker-indicator{display:none!important}
+.go{width:50px;height:50px;border:0;border-radius:50%;background:none;cursor:pointer;display:grid;place-items:center}
+.go svg{width:20px;fill:none;stroke:var(--ink);stroke-width:2.4;stroke-linecap:round}
+#msg{position:absolute;top:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:#111;border-radius:10px;padding:10px 16px 8px;max-width:min(360px,calc(100% - 32px));z-index:5}#msg:empty{display:none}
+#key{position:absolute;left:16px;bottom:16px;width:256px;background:var(--box);border:1px solid var(--line);border-radius:14px;padding:8px;font-size:14px;z-index:2}
+#key button{display:flex;align-items:center;gap:10px;width:100%;min-height:30px;padding:2px 8px 0;border:0;border-radius:8px;background:none;text-align:left;cursor:pointer}
+#key .mode button:hover{background:#ffffff14}#key .mode button[aria-pressed=false]{color:var(--soft)}
+#key i{width:15px;height:15px;border-radius:3px;flex:none}#key a{display:inline-block;padding:8px 8px 4px}
+.maplibregl-ctrl-bottom-right .maplibregl-ctrl-group{margin:0 6px 8px 0}
+@media(min-width:701px){.busy #key{display:none}}
+#logo{position:absolute;top:14px;left:18px;z-index:3;border:0;background:none;padding:4px 2px 0;font-weight:900;font-size:34px;line-height:1;letter-spacing:-.02em;color:var(--minor);cursor:pointer;text-shadow:0 2px 14px #000}
+/* filter, under the search bar */
+#filters{position:absolute;top:76px;right:16px;width:min(360px,calc(100% - 32px));max-height:calc(100% - 110px);min-height:52px;overflow:auto;background:var(--box);border:1px solid var(--line);border-radius:16px;z-index:3;font-size:14px}
+#ftop{display:flex;align-items:center;gap:8px;width:100%;min-height:50px;padding:3px 16px 0;border:0;background:none;cursor:pointer;text-align:left;font-weight:800;font-size:15px}
+#ftop span{flex:1}#ftop b{font-weight:600;color:var(--soft)}#ftop::after{content:'';width:8px;height:8px;border:solid var(--ink);border-width:0 2px 2px 0;transform:rotate(45deg);margin:-4px 4px 0}
+#filters.shut #ftop::after{transform:rotate(-45deg);margin:0 4px}#filters.shut #fbody{display:none}
+#fbody{padding:0 16px 14px}
+#fbody h4{margin:12px 0 6px;font-size:13px;font-weight:600;color:var(--soft)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{min-width:48px;min-height:38px;padding:2px 12px 0;border:1px solid var(--line);border-radius:19px;background:#1b1d22;cursor:pointer;font-weight:600}
+.chips button:hover{border-color:#5b5f69}.chips button[aria-pressed=true]{background:var(--for);border-color:var(--for);color:#000}
+.chips button:disabled{opacity:.4;cursor:default}
+#fbody label{display:flex;align-items:center;gap:10px;min-height:36px;cursor:pointer}#fbody input[type=checkbox]{width:18px;height:18px;accent-color:#39d98a}
+#fcount{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+#fcount b{font-size:16px}#clear{min-height:36px;padding:2px 14px 0;border:1px solid var(--line);border-radius:18px;background:none;cursor:pointer}
+/* the summary card, under the logo */
+#card{position:absolute;top:66px;left:16px;width:min(340px,calc(100% - 32px));background:var(--box);border:1px solid var(--line);border-radius:16px;padding:16px 18px;z-index:4;box-shadow:0 10px 40px #000;font-size:15px;line-height:1.4;max-height:calc(100% - 370px);min-height:200px;overflow:auto}
+#card[hidden]{display:none}#card .x{float:right;width:40px;height:40px;margin:-8px -8px 0 0;border:0;border-radius:50%;background:#2b2e35;font-size:22px;cursor:pointer}
+.mode{display:flex;gap:4px;padding:4px;margin-bottom:6px;background:#1b1d22;border-radius:10px}
+.mode button{flex:1;justify-content:center;min-height:32px!important;border-radius:7px!important}.mode button[aria-pressed=true]{background:#33363e!important;font-weight:700}
+#key p{margin:4px 8px 2px;font-size:12px;color:var(--soft)}
+.stops{display:flex;gap:4px;margin-top:6px;padding-top:6px;border-top:1px solid var(--line)}.stops button{flex:1;gap:6px!important;padding:2px 6px 0!important;font-size:12px;justify-content:center;cursor:pointer!important}
+.stops i{border-radius:50%!important;width:11px!important;height:11px!important;border:1.5px solid #000}.stops button[aria-pressed=false]{opacity:.4}
+.maplibregl-ctrl-group{background:var(--box)!important;border:1px solid var(--line);border-radius:12px!important;overflow:hidden}
+.maplibregl-ctrl-group button{width:38px!important;height:38px!important;border-color:var(--line)!important}.maplibregl-ctrl-group .maplibregl-ctrl-icon{filter:invert(1)}
+.maplibregl-ctrl-attrib{background:#000b!important;color:var(--soft)}.maplibregl-ctrl-attrib a{color:var(--soft)!important}.maplibregl-ctrl-attrib-button{filter:invert(1)}
+
+/* pop-up */
+.maplibregl-popup-content{background:var(--box);border:1px solid var(--line);color:var(--ink);padding:16px 18px;border-radius:14px;font:15px/1.4 Overpass,system-ui,sans-serif;box-shadow:0 10px 40px #000}
+.maplibregl-popup-anchor-bottom .maplibregl-popup-tip{border-top-color:#101114}.maplibregl-popup-anchor-top .maplibregl-popup-tip{border-bottom-color:#101114}
+.maplibregl-popup-anchor-left .maplibregl-popup-tip{border-right-color:#101114}.maplibregl-popup-anchor-right .maplibregl-popup-tip{border-left-color:#101114}
+.maplibregl-popup-close-button{font-size:24px;width:40px;height:40px;color:var(--ink)}
+.pop h2{margin:0 28px 2px 0;font-size:22px;line-height:1.15}.pop p{margin:9px 0 0}
+.pop ul{margin:10px 0 0;padding:0;list-style:none}.pop li{display:flex;gap:9px;margin-top:5px}.pop li i{width:10px;height:10px;border-radius:2px;flex:none;margin-top:5px}
+.fix{min-height:42px;width:100%;margin-top:8px;padding:2px 18px 0;border:1px solid var(--line);border-radius:10px;background:none;font-weight:700;cursor:pointer}.fix:hover{border-color:var(--soft)}
+.mine{background:#fff!important;color:#000!important}
+.more{min-height:46px;width:100%;margin-top:14px;padding:2px 18px 0;border:0;border-radius:10px;background:var(--ink);color:#111;font-weight:800;cursor:pointer}
+.tag{display:inline-block;font-size:14px;font-weight:600;padding:3px 9px 1px;border-radius:5px;background:#2b2e35;white-space:nowrap}
+.tag.safety{background:var(--safety)}.tag.living{background:var(--living)}.tag.minor{background:var(--minor)}.tag.closed{background:var(--closed)}
+.tag.safety,.tag.living,.tag.minor,.tag.closed{color:#000}
+
+/* side panel (a bottom sheet on phones) */
+#panel{position:absolute;top:66px;left:16px;bottom:16px;width:min(410px,calc(100% - 32px));background:var(--box);border:1px solid var(--line);border-radius:18px;padding:18px 22px 28px;overflow:auto;z-index:4;box-shadow:0 10px 50px #000}
+#panel[hidden],#how[hidden],#detail[hidden]{display:none}
+#panel h2{font-size:28px;line-height:1.1;margin:4px 50px 4px 0}#panel h3{font-size:18px;margin:26px 0 6px}
+#close{position:sticky;top:0;float:right;width:44px;height:44px;border:0;border-radius:50%;background:#2b2e35;font-size:24px;line-height:1;cursor:pointer}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:16px 0;padding:14px 0;border-block:1px solid var(--line);font-size:14px;color:var(--soft)}
+.facts b{display:block;font-size:24px;line-height:1.2;color:var(--ink)}
+.v{border-top:1px solid var(--line);padding:11px 0}.v p{margin:4px 0 0}
+.note{font-size:14px;color:var(--soft);border-top:1px solid var(--line);padding-top:12px;margin-top:22px}
+.pick{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;min-height:46px;padding:4px 0;border:0;border-top:1px solid var(--line);background:none;text-align:left;cursor:pointer}
+#fixform label{display:block;margin-top:14px;font-weight:600}#fixform .soft{font-weight:400}
+#fixform input:not([type=radio]):not([type=checkbox]),#fixform select,#fixform textarea{display:block;width:100%;min-height:44px;margin-top:6px;padding:10px 12px 8px;border:1px solid var(--line);border-radius:10px;background:#1b1d22;color:var(--ink);font:16px Overpass,system-ui,sans-serif}
+#fixform textarea{min-height:80px;resize:vertical}#fixform fieldset{border:0;padding:0;margin:16px 0 0}#fixform legend{font-weight:600;padding:0}
+#fixform fieldset label{display:inline-flex;align-items:center;gap:8px;margin:8px 16px 0 0;font-weight:400;min-height:32px}#fixform input[type=radio],#fixform input[type=checkbox]{width:18px;height:18px;accent-color:#39d98a}
+.src{padding-left:20px;margin:6px 0}.src li{margin-bottom:6px}details{margin-top:20px;color:var(--soft);font-size:14px}summary{cursor:pointer;min-height:36px}
+#log{padding-left:22px}#log li{margin-bottom:14px}#log code{display:block;font-size:13px;overflow-wrap:anywhere}
+@media(max-width:700px){#logo{font-size:26px;top:22px;left:14px}#form{width:calc(100% - 136px);right:12px;top:12px}#filters{top:70px;right:12px;left:12px;width:auto;max-height:calc(100% - 250px)}
+  #card{top:auto;left:0;bottom:0;width:100%;max-height:60%;border-radius:18px 18px 0 0;z-index:6}#panel{top:auto;left:0;bottom:0;width:100%;height:66%;border-radius:18px 18px 0 0}.busy #key{display:none}
+  #key{left:16px;right:16px;width:auto;display:flex;flex-wrap:wrap}#key button{width:50%;font-size:13px}#key .mode{width:100%}#key .mode button{width:auto}}
+@media(prefers-reduced-motion:reduce){*,*::after{animation:none!important}#intro.gone #name{transform:none}}
+</style>
+</head>
+
+<body>
+<div id="map"></div>
+<button id="logo" aria-label="Rent it! Back to the start">Rent it!</button>
+<form id="form" role="search">
+  <input id="box" list="streets" aria-label="Find a street or address" placeholder="Find a street or address" autocomplete="off">
+  <datalist id="streets"></datalist>
+  <button class="go" aria-label="Find"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg></button>
+</form>
+<div id="msg" role="status"></div>
+<section id="filters" aria-label="Filters">
+  <button id="ftop" aria-expanded="true"><span>Filters</span><b id="fsum"></b></button>
+  <div id="fbody">
+    <h4>Bedrooms, at least</h4><div class="chips" id="beds"></div>
+    <h4>Walk to South Campus, at most</h4><div class="chips" id="walk"></div>
+    <h4>Rent per person</h4><div class="chips"><button disabled>Coming soon</button></div>
+    <h4>Condition</h4>
+    <label><input type="checkbox" id="safe"> No active safety violations</label>
+    <label><input type="checkbox" id="reg"> Registered rentals only</label>
+    <div id="fcount" role="status"><b id="fnum"></b><button id="clear">Clear</button></div>
+  </div>
+</section>
+<aside id="card" aria-label="Summary" hidden></aside>
+<div id="key" aria-label="Color key"></div>
+<aside id="panel" aria-label="Details" hidden>
+  <button id="close" aria-label="Close">×</button>
+  <div id="detail"></div>
+  <div id="how" hidden>
+    <h2>How it works</h2>
+    <p>Rent it! links three City of Buffalo datasets by each property’s parcel ID, then matches every address to its building outline.</p>
+    <h3>Sources</h3>
+    <ul class="src">
+      <li>Properties, owners and bedrooms: <a href="https://data.buffalony.gov/d/4t8s-9yih" target="_blank" rel="noopener">2026 Assessment Roll</a>, City of Buffalo</li>
+      <li>Violations: <a href="https://data.buffalony.gov/d/ivrf-k9vm" target="_blank" rel="noopener">Code Violations</a>, City of Buffalo</li>
+      <li>Rentals: <a href="https://data.buffalony.gov/d/hpqg-ihzt" target="_blank" rel="noopener">Rental Registry</a>, City of Buffalo</li>
+      <li>Building outlines: <a href="https://gis-fema.hub.arcgis.com/pages/usa-structures" target="_blank" rel="noopener">USA Structures</a>, FEMA</li>
+      <li>Bus and Metro stops: <a href="https://metro.nfta.com/about/developer-tools" target="_blank" rel="noopener">NFTA schedule data</a>, winter 2026–27</li>
+      <li>Streets and UB Stampede stops: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors, via <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a></li>
+    </ul>
+    <h3>Good to know</h3>
+    <ul class="src">
+      <li>Green means it’s a rental, not that it’s available.</li>
+      <li>Owners’ homes are a guess based on where tax bills are mailed.</li>
+      <li>Walk times are estimates.</li>
+      <li>Corrections change only what this map shows.</li>
+    </ul>
+    <details><summary>Requests this page made</summary>
+    <ol id="log"></ol></details>
+  </div>
+</aside>
+<div id="intro"><button id="name" aria-label="Rent it! Loading" disabled></button><p id="fine">Built from City of Buffalo public records and FEMA building outlines. Some details may be outdated or wrong, so check with the landlord or the city before you sign. See a mistake? Click the house to correct it.</p><p id="hint" role="status"></p></div>
+
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script>
+/* ---------------------------------------------------------------------
+   STEP 1. ASK THE CITY FOR DATA
+   Each city dataset has an ID. Adding it to this web address gives us its
+   rows. "ask" is the only place in this file that talks to the city.
+--------------------------------------------------------------------- */
+const CITY = 'https://data.buffalony.gov/resource/';
+const VIOLATIONS = 'ivrf-k9vm';   // one row per code violation
+const PROPERTIES = '4t8s-9yih';   // one row per property (2026 assessment roll)
+const RENTALS    = 'hpqg-ihzt';   // one row per registered rental
+
+// Want a bigger map? Add a neighborhood here, spelled the way the city spells it.
+const AREAS = ['University Heights', 'Kensington-Bailey', 'Central Park', 'Fillmore-Leroy', 'North Park'];
+
+async function ask(dataset, question, why) {
+  const url = CITY + dataset + '.json?' + new URLSearchParams(question);
+  const response = await fetch(url);
+  if (!response.ok) throw new Error('The city site answered with error ' + response.status);
+  const rows = await response.json();
+  $('log').insertAdjacentHTML('beforeend', `<li>${safe(why)} <b>${rows.length.toLocaleString()} ${rows.length === 1 ? 'row' : 'rows'} came back.</b>
+    <code><a href="${safe(url)}" target="_blank" rel="noopener">${safe(decodeURIComponent(url.replace(/\+/g, ' ')))}</a></code></li>`);
+  return rows;
+}
+
+/* Small helpers */
+const $ = id => document.getElementById(id);
+const safe = t => String(t ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');   // outside data is text, never code
+const quoted = t => "'" + String(t).replace(/'/g, "''") + "'";                              // how the city's query language wraps text
+const list = items => items.map(quoted).join(',');
+const day = d => d ? new Date(d.slice(0, 10) + 'T12:00').toLocaleDateString('en-US', {year:'numeric', month:'short', day:'numeric'}) : 'unknown date';
+const title = t => String(t || '').toLowerCase().replace(/(^|[\s\-(])\w/g, c => c.toUpperCase());
+const nameOf = h => h.number + ' ' + title(h.street);
+let hush;
+let entered = false;                 // becomes true once you've clicked the name
+const tell = text => { $('msg').textContent = text; clearTimeout(hush); if (entered) hush = setTimeout(() => { $('msg').textContent = ''; }, 6000); };
+
+/* ---------------------------------------------------------------------
+   STEP 2. LOAD EVERY PROPERTY AND RATE IT
+   Five questions at once, then match the answers by SBL.
+--------------------------------------------------------------------- */
+// Words that mean an owner is a business, not a person
+const COMPANY = ['LLC', 'INC', 'CORP', 'LTD', 'LP', 'PROPERTIES', 'HOLDINGS', 'REALTY', 'RENTALS', 'MANAGEMENT', 'HOUSING'];
+
+// Sort the city's wording into groups a renter cares about. First match wins,
+// so "Electrical permit required" is paperwork, not a safety problem.
+const KINDS = [
+  ['Paperwork',          /permit|regist|rental|licen|fees|certif|c of o|plans? (and|must)|survey|stop.?work|statement of|inspection|\baccess\b|enforcement|application|zoning|issuance|property manager|penalt|responsib|house number|address|premises id/i],
+  ['Outside and upkeep', /tree|totes|garbage|rubbish|weeds|hedge|storm drain|grading/i],
+  ['Safety',             /smoke|carbon|electric|wiring|receptacle|plugs|stair|handrail|guard|egress|exit|escape|fire|foundation|chimney|structural|unsafe|unfit|unlawful|prohibited occ|gas\b|basement|cellar|sleeping|locked door|opening protect|masonry/i],
+  ['Living conditions',  /infest|rodent|insect|plumb|interior|heat|roof|window|door|water|mold|sanit|vent|bath|kitchen|floor|utilit|mechanical|appliance|supply|refriger|penetration/i],
+  ['Outside and upkeep', /./]];
+const ORDER = ['Safety', 'Living conditions', 'Outside and upkeep', 'Paperwork'];
+const kindOf = v => KINDS.find(k => k[1].test(v.description || ' '))[0];
+
+// The color system, worst first
+const RANK = ['safety', 'living', 'minor', 'closed', 'none', 'home'];
+const LEVEL = {'Safety': 'safety', 'Living conditions': 'living', 'Outside and upkeep': 'minor', 'Paperwork': 'minor'};
+const COLORS = {safety: '#ff5a50', living: '#ff9f1c', minor: '#ffe14d', closed: '#5aa5ff', none: '#8e97a8', home: '#343840'};
+const LABELS = {safety: 'Active safety violation', living: 'Active living conditions', minor: 'Active upkeep or paperwork', closed: 'Only closed violations', none: 'None on record', home: 'Owner’s home, not a rental'};
+
+const houses = new Map();          // main SBL -> house
+const houseOf = new Map();         // any SBL, including condo units -> house
+
+async function loadHouses() {
+  const here = `neighborhood in(${list(AREAS)})`;
+  const homes = here + " AND (property_class_code between '210' and '283' OR property_class_code in('411','414','415','416','418','480','481','482','483'))";
+  const company = COMPANY.map(w => `upper(owner1) like '% ${w}%'`).join(' OR ');
+  const [properties, ownHomes, active, closed, rentals] = await Promise.all([
+    ask(PROPERTIES, {$select: 'sbl,house_number,street,neighborhood,latitude,longitude,front,depth,of_beds', $where: homes, $limit: 50000}, 'Got every place people live: houses, apartments and flats over shops. Vacant lots, parking lots and businesses are left out.').finally(step),
+    ask(PROPERTIES, {$select: 'sbl', $where: homes + ` AND starts_with(upper(mail3), house_number || ' ' || upper(street)) AND NOT (${company})`, $limit: 50000}, 'Asked which owners get their tax mail at the house itself, a good sign they live there.').finally(step),
+    ask(VIOLATIONS, {$select: 'sbl,description,count(*) as n,max(date) as last', $where: here + " AND status='ACTIVE'", $group: 'sbl,description', $limit: 50000}, 'Got the active violations at each one.').finally(step),
+    ask(VIOLATIONS, {$select: 'sbl,count(*) as n', $where: here + " AND (status!='ACTIVE' OR status is null)", $group: 'sbl', $limit: 50000}, 'Counted the closed ones.').finally(step),
+    ask(RENTALS, {$select: 'sbl,max(expdttm) as expires', $where: here, $group: 'sbl', $limit: 50000}, 'Got the registered rentals.').finally(step)]);
+  // One address, one house. A condo building has a separate parcel for every unit.
+  const address = new Map();
+  for (const p of properties) {
+    if (!p.latitude) continue;
+    const name = p.house_number + ' ' + p.street, same = +p.house_number && address.get(name);
+    if (same) { same.sbls.push(p.sbl); houseOf.set(p.sbl, same); continue; }
+    const h = {sbl: p.sbl, sbls: [p.sbl], number: p.house_number || '', street: p.street || '', area: p.neighborhood,
+      at: [+p.longitude, +p.latitude], wide: (+p.front || 35) * .3048, deep: (+p.depth || 110) * .3048,      // feet to meters
+      beds: +p.of_beds || 0, kind: 'none', open: 0, closed: 0, problems: [], rental: false, expires: ''};
+    address.set(name, h); houses.set(p.sbl, h); houseOf.set(p.sbl, h);
+  }
+  for (const r of rentals) { const h = houseOf.get(r.sbl); if (h) { h.rental = true; if (r.expires > h.expires) h.expires = r.expires; } }
+
+  // SOMEONE'S HOME: the owner's mail goes there and it isn't a registered rental.
+  // Its violations are never shown, because they aren't a renter's business.
+  // They're still loaded, in case someone corrects it to a rental.
+  const livesThere = new Set(ownHomes.map(r => r.sbl));
+  for (const h of houses.values()) h.ownerHome = !h.rental && h.sbls.every(id => livesThere.has(id));
+
+  for (const v of closed) { const h = houseOf.get(v.sbl); if (h) { h.closed += +v.n; h.kind = 'closed'; } }
+  for (const v of active) {
+    const h = houseOf.get(v.sbl); if (!h) continue;
+    h.open += +v.n;
+    h.problems.push({level: LEVEL[kindOf(v)], text: v.description, last: v.last});
+  }
+  for (const h of houses.values()) {
+    h.tier = h.ownerHome ? 'home' : h.rental ? 'rent' : 'maybe';         // for rent, probably for rent, or not
+    h.official = {beds: h.beds, tier: h.tier};                          // what the city says, before anyone's correction
+    h.safety = h.problems.some(p => p.level === 'safety');
+  }
+  for (const h of houses.values()) if (h.open) {
+    h.problems.sort((a, b) => RANK.indexOf(a.level) - RANK.indexOf(b.level) || (a.last < b.last ? 1 : -1));
+    h.kind = h.problems[0].level;                      // the worst one decides the color
+  }
+  for (const h of houses.values()) applyFix(h);
+}
+
+/* ---------------------------------------------------------------------
+   STEP 3. MATCH EACH PROPERTY TO A REAL BUILDING OUTLINE
+   FEMA has the shape of every building, but no addresses. The city has
+   addresses, plus the middle, width and depth of each lot, but no shapes.
+   So: picture the lot as a rectangle, and find the building standing in it.
+--------------------------------------------------------------------- */
+const FEMA = 'https://services2.arcgis.com/FiaPA4ga0iQKduv3/arcgis/rest/services/USA_Structures_View/FeatureServer/0/query?';
+let outlines = [];
+
+async function loadOutlines(west, south, east, north) {
+  const get = async more => {
+    const answer = await (await fetch(FEMA + new URLSearchParams({where: '1=1', geometry: [west, south, east, north].join(), geometryType: 'esriGeometryEnvelope', inSR: 4326, f: 'json', ...more}))).json();
+    if (answer.error) throw new Error('FEMA answered with an error');
+    return answer;
+  };
+  const {count} = await get({returnCountOnly: true}), pages = Math.ceil(count / 2000);   // it hands out 2,000 at a time
+  steps += pages;
+  const answers = await Promise.all(Array.from({length: pages}, (_, i) => get({outFields: '', returnGeometry: true, outSR: 4326, geometryPrecision: 6, orderByFields: 'OBJECTID', resultOffset: i * 2000, resultRecordCount: 2000}).finally(step)));
+  for (const a of answers) for (const f of a.features || []) if (f.geometry?.rings?.length) outlines.push({rings: f.geometry.rings});
+  $('log').insertAdjacentHTML('beforeend', `<li>Got building outlines from FEMA. <b>${outlines.length.toLocaleString()} came back,</b> in ${pages} batches.</li>`);
+}
+
+// Work in meters on a flat grid, so distances are easy
+const LON = 111320 * Math.cos(42.943 * Math.PI / 180), LAT = 111100;
+const flat = ([lon, lat]) => [(lon + 78.83) * LON, (lat - 42.943) * LAT], globe = ([x, y]) => [x / LON - 78.83, y / LAT + 42.943];
+function measure(p) {                                  // a shape's size in square meters, and its middle
+  const [ox, oy] = p[0]; let area = 0, x = 0, y = 0;
+  for (let i = 0; i < p.length - 1; i++) {
+    const ax = p[i][0] - ox, ay = p[i][1] - oy, bx = p[i + 1][0] - ox, by = p[i + 1][1] - oy, k = ax * by - bx * ay;
+    area += k; x += (ax + bx) * k; y += (ay + by) * k;
+  }
+  return {size: Math.abs(area / 2), c: area ? [ox + x / 3 / area, oy + y / 3 / area] : p[0]};
+}
+
+function matchOutlines() {
+  for (const b of outlines) { b.flat = b.rings[0].map(flat); Object.assign(b, measure(b.flat)); b.middle = globe(b.c); }
+
+  // Sort things into squares, so each house only checks what's nearby
+  // instead of all 28,000 buildings
+  const nearby = (things, square) => {
+    const squares = new Map(), key = (x, y) => x + ',' + y;
+    for (const t of things) { const k = key(Math.floor(t.c[0] / square), Math.floor(t.c[1] / square)); squares.has(k) ? squares.get(k).push(t) : squares.set(k, [t]); }
+    return c => { const X = Math.floor(c[0] / square), Y = Math.floor(c[1] / square), found = [];
+      for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) found.push(...(squares.get(key(X + i, Y + j)) || [])); return found; };
+  };
+  const all = [...houses.values()]; all.forEach(h => { h.c = flat(h.at); });
+  const housesNear = nearby(all, 90), buildingsNear = nearby(outlines, 70);
+  const middleOf = numbers => numbers.sort((a, b) => a - b)[numbers.length >> 1];
+  const along = (point, way) => point[0] * way[0] + point[1] * way[1];       // how far along the street a point is
+
+  for (const h of all) {
+    h.neighbors = housesNear(h.c).filter(n => n !== h && n.street === h.street && n.number % 2 === h.number % 2);
+    // Which way does the street run? Point at the closest neighbor on the same side.
+    let best = 70; h.way = null; h.building = null;
+    for (const n of h.neighbors) {
+      const dx = n.c[0] - h.c[0], dy = n.c[1] - h.c[1], far = Math.hypot(dx, dy);
+      if (far > 3 && far < best) { best = far; h.way = [dx / far, dy / far]; }
+    }
+  }
+  // How far is a building from the middle of the lot, sideways and front to back?
+  const offset = (h, b) => {
+    const dx = b.c[0] - h.c[0], dy = b.c[1] - h.c[1], w = h.way;
+    return w ? {dx, dy, side: Math.abs(dx * w[0] + dy * w[1]), back: Math.abs(dy * w[0] - dx * w[1])} : {dx, dy, side: Math.hypot(dx, dy), back: 0};
+  };
+  const onLot = (h, b) => { const o = offset(h, b); return h.way ? o.side <= h.wide / 2 + 1.5 && o.back <= h.deep / 2 + 3 : o.side <= 20; };
+
+  sliceRows(all, buildingsNear, onLot, along);
+
+  // Round 1 guesses using size and position. Round 2 looks at where the
+  // neighbors' houses ended up on their lots, and expects this one to line up.
+  // That stops a big garage in back from being mistaken for the house.
+  // Round 3 lets the leftovers reach a little past the lot line.
+  for (const round of [1, 2, 3]) {
+    const todo = all.filter(h => !h.inRow && (round < 3 || !h.building)), options = [];
+    for (const h of todo) {
+      const sure = round > 1 ? h.neighbors.filter(n => n.building && !n.inRow) : [];
+      h.usual = sure.length >= 3 ? [0, 1].map(i => middleOf(sure.map(n => n.building.c[i] - n.c[i]))) : null;
+    }
+    if (round < 3) for (const b of outlines) if (!b.sliced) b.house = null;
+    for (const h of todo) {
+      h.building = null;
+      for (const b of buildingsNear(h.c)) {
+        if (b.sliced || b.house || b.size < 30) continue;                    // taken, or too small to be a house
+        const o = offset(h, b), half = Math.sqrt(b.size) / 2;
+        if (round < 3 ? !onLot(h, b) : h.way ? o.side > h.wide / 2 + Math.max(5, half) || o.back > h.deep / 2 + Math.max(6, half) : o.side > 20 + half) continue;
+        const outOfLine = h.usual ? Math.hypot(o.dx - h.usual[0], o.dy - h.usual[1]) * 8 : o.back / 2;
+        options.push([Math.min(b.size, 150) - o.side * o.side * (round === 3 ? 1 : 4) - outOfLine, h, b]);
+      }
+    }
+    options.sort((a, b) => b[0] - a[0]);               // best matches first, one building each
+    for (const [, h, b] of options) if (!h.building && !b.house) { h.building = b; b.house = h; }
+  }
+
+  // ONE ADDRESS, SEVERAL BUILDINGS, like a small apartment complex. A leftover
+  // building counts only if it stands BESIDE the main one along the street and is
+  // at least half its size. One behind it is almost always a garage.
+  const spot = (h, b) => { const dx = b.c[0] - h.c[0], dy = b.c[1] - h.c[1]; return [dx * h.way[0] + dy * h.way[1], dy * h.way[0] - dx * h.way[1]]; };
+  for (const b of outlines) {
+    if (b.house || b.sliced || b.size < 55) continue;
+    for (const h of housesNear(b.c)) {
+      if (!h.building || h.inRow || !h.way || b.size < h.building.size / 2) continue;
+      const [side, back] = spot(h, b), [mainSide, mainBack] = spot(h, h.building);
+      if (Math.abs(side) <= h.wide / 2 && Math.abs(back) <= h.deep / 2 && Math.abs(back - mainBack) < 6 && Math.abs(side - mainSide) > 4) {
+        b.house = h; (h.extra ??= []).push(b); break;
+      }
+    }
+  }
+}
+
+/* TOWNHOUSES. FEMA draws a whole row as one long building. If several lots on
+   the same side of a street all run through it, cut it halfway between them. */
+function sliceRows(all, buildingsNear, onLot, along) {
+  const depthInside = (h, b) => {                      // where a line down the middle of the lot crosses the building
+    const cross = [-h.way[1], h.way[0]], here = along(h.c, h.way), hits = [], p = b.flat;
+    for (let i = 0; i < p.length - 1; i++) {
+      const a = along(p[i], h.way) - here, z = along(p[i + 1], h.way) - here;
+      if ((a > 0) !== (z > 0)) { const from = along(p[i], cross); hits.push(from + (along(p[i + 1], cross) - from) * a / (a - z) - along(h.c, cross)); }
+    }
+    return hits.length > 1 ? [Math.min(...hits), Math.max(...hits)] : null;
+  };
+  const claims = new Map();                            // building + side of street -> lots running through it
+  for (const h of all) if (h.way && h.sbls.length === 1) for (const b of buildingsNear(h.c)) {
+    if (b.size < 110) continue;
+    const spots = b.flat.map(p => along(p, h.way)), length = Math.max(...spots) - Math.min(...spots);
+    if (length < h.wide * 1.7) continue;               // not long enough for two
+    const inside = depthInside(h, b); if (!inside || inside[1] - inside[0] < 4) continue;
+    const far = Math.abs(inside[0] + inside[1]) / 2; if (far > h.deep / 2 + 1) continue;
+    if (!claims.has(b)) claims.set(b, {});
+    (claims.get(b)[h.street + h.number % 2] ??= []).push({h, far, length});
+  }
+  const choice = new Map();                            // each lot goes with the closest such building
+  for (const [b, sides] of claims) {
+    const row = Object.values(sides).sort((x, y) => y.length - x.length)[0];
+    if (row.length < 2 || row.reduce((sum, c) => sum + c.h.wide, 0) < row[0].length * .6) continue;
+    // A shared double garage looks like a tiny row. If most of these lots have a house of their own, skip it.
+    const hasOwn = h => buildingsNear(h.c).some(o => o !== b && o.size >= 55 && onLot(h, o));
+    if (row.length < 4 && row.filter(c => hasOwn(c.h)).length * 2 >= row.length) continue;
+    for (const {h, far} of row) if (!choice.has(h) || far < choice.get(h).far) choice.set(h, {b, far});
+  }
+  const rows = new Map();
+  for (const [h, {b}] of choice) rows.has(b) ? rows.get(b).push(h) : rows.set(b, [h]);
+
+  for (const [b, row] of rows) {
+    if (row.length < 2) continue;
+    const way = row[0].way, spot = h => along(h.c, way);
+    row.sort((x, y) => spot(x) - spot(y));
+    const cut = (shape, line, keep) => shape.flatMap((p, i) => {             // keep the part of a shape on one side of a line
+      const q = shape[(i + 1) % shape.length], a = (along(p, way) - line) * keep, z = (along(q, way) - line) * keep, out = a >= 0 ? [p] : [];
+      if ((a > 0) !== (z > 0) && a !== z) { const k = a / (a - z); out.push([p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k]); }
+      return out;
+    });
+    const parts = row.map((h, i) => {
+      let shape = b.flat.slice(0, -1);
+      if (i) shape = cut(shape, (spot(row[i - 1]) + spot(h)) / 2, 1);
+      if (i < row.length - 1) shape = cut(shape, (spot(h) + spot(row[i + 1])) / 2, -1);
+      return shape;
+    });
+    if (parts.some(p => p.length < 3)) continue;
+    b.sliced = true; b.house = row[0];
+    row.forEach((h, i) => {
+      const flat = [...parts[i], parts[i][0]], piece = {flat, ...measure(flat)};
+      piece.rings = [flat.map(globe)]; piece.middle = globe(piece.c);
+      h.building = piece; h.inRow = true;
+    });
+  }
+}
+
+/* ---------------------------------------------------------------------
+   STEP 4. DRAW THE DARK MAP, AND THE SMALL POP-UP
+   Streets come from OpenFreeMap (free, built on OpenStreetMap), but the
+   colors are ours: black ground, white roads.
+--------------------------------------------------------------------- */
+let map;
+const byZoom = (...stops) => ['interpolate', ['exponential', 1.6], ['zoom'], ...stops];
+const roads = (...kinds) => ['in', ['get', 'class'], ['literal', kinds]];
+const street = {source: 'streets', 'source-layer': 'transportation'}, names = {source: 'streets', 'source-layer': 'transportation_name'};
+const BIG = ['motorway', 'trunk', 'primary', 'secondary'], SMALL = ['tertiary', 'minor'];
+const STYLE = {version: 8, glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
+  sources: {streets: {type: 'vector', url: 'https://tiles.openfreemap.org/planet'}},
+  layers: [
+    {id: 'ground', type: 'background', paint: {'background-color': '#000'}},
+    {id: 'parks', type: 'fill', source: 'streets', 'source-layer': 'park', paint: {'fill-color': '#0c140e'}},
+    {id: 'campus', type: 'fill', source: 'streets', 'source-layer': 'landuse', filter: ['in', ['get', 'class'], ['literal', ['university', 'college']]], paint: {'fill-color': '#0f1420'}},
+    {id: 'water', type: 'fill', source: 'streets', 'source-layer': 'water', paint: {'fill-color': '#10243a'}},
+    {id: 'rail', type: 'line', ...street, filter: roads('rail', 'transit'), paint: {'line-color': '#3a3d44', 'line-width': 1}},
+    {id: 'driveways', type: 'line', ...street, minzoom: 15.5, filter: roads('service'), paint: {'line-color': '#3a3d44', 'line-width': byZoom(15.5, .5, 18, 5)}},
+    {id: 'small-roads', type: 'line', ...street, filter: roads(...SMALL), layout: {'line-cap': 'round', 'line-join': 'round'}, paint: {'line-color': '#fff', 'line-width': byZoom(12, .4, 15, 2, 16.5, 11, 18, 23, 20, 70)}},
+    {id: 'big-roads', type: 'line', ...street, filter: roads(...BIG), layout: {'line-cap': 'round', 'line-join': 'round'}, paint: {'line-color': '#fff', 'line-width': byZoom(12, 1.5, 15, 5, 16.5, 16, 18, 32, 20, 95)}}]};
+
+async function drawMap() {
+  map = new maplibregl.Map({container: 'map', style: STYLE, center: [-78.8262, 42.9472], zoom: 13.4, minZoom: 12.5, maxZoom: 20,
+    maxBounds: [[-78.95, 42.89], [-78.73, 43.0]], dragRotate: false, pitchWithRotate: false, attributionControl: false});
+  map.touchZoomRotate.disableRotation();
+  map.addControl(new maplibregl.NavigationControl({showCompass: false}), 'bottom-right');
+  map.addControl(new maplibregl.AttributionControl({compact: true, customAttribution: 'Data: City of Buffalo, FEMA'}), 'bottom-right');
+  await new Promise((ok, fail) => { map.once('load', ok); setTimeout(() => fail(new Error('The street map took too long to load')), 30000); });
+}
+
+const shape = (h, geometry) => ({type: 'Feature', id: h.id, geometry, properties: {sbl: h.sbl, number: h.number, kind: h.kind, tier: h.tier, beds: h.beds, walk: h.walk, safety: h.safety}});
+const spot = h => h.building ? h.building.middle : h.at;
+function houseData() {
+  const all = [...houses.values()];
+  return {
+    houses: all.filter(h => h.building).map(h => shape(h, h.extra ? {type: 'MultiPolygon', coordinates: [h.building.rings, ...h.extra.map(b => b.rings)]} : {type: 'Polygon', coordinates: h.building.rings})),
+    dots: all.filter(h => !h.building).map(h => shape(h, {type: 'Point', coordinates: h.at})),
+    numbers: all.map(h => shape(h, {type: 'Point', coordinates: spot(h)}))};
+}
+// After a correction: hand the map fresh copies of the houses, then recolor
+function refreshMap() {
+  const data = houseData();
+  for (const id in data) map.getSource(id).setData({type: 'FeatureCollection', features: data[id]});
+  applyFilters();
+}
+
+function addHouses() {
+  const all = [...houses.values()]; all.forEach((h, i) => { h.id = i + 1; h.walk = walkTo(h); });
+  const source = (id, features) => map.addSource(id, {type: 'geojson', data: {type: 'FeatureCollection', features}, tolerance: .1});
+  source('other', outlines.filter(b => !b.house).map(b => ({type: 'Feature', properties: {}, geometry: {type: 'Polygon', coordinates: b.rings}})));
+  const data = houseData();
+  for (const id in data) source(id, data[id]);
+  const lit = (yes, no) => ['case', ['any', ['boolean', ['feature-state', 'over'], false], ['boolean', ['feature-state', 'picked'], false]], yes, no];
+
+  map.addLayer({id: 'other', type: 'fill', source: 'other', paint: {'fill-color': '#14161a'}}, 'small-roads');
+  map.addLayer({id: 'houses', type: 'fill', source: 'houses'});
+  map.addLayer({id: 'edges', type: 'line', source: 'houses', minzoom: 15, paint: {'line-color': lit('#fff', '#000'), 'line-width': lit(3.5, .8)}});
+  map.addLayer({id: 'dots', type: 'circle', source: 'dots', paint: {'circle-radius': byZoom(13, 1.2, 16, 4, 18, 13, 20, 30), 'circle-stroke-color': lit('#fff', '#000'), 'circle-stroke-width': lit(3, .8)}});
+  map.addLayer({id: 'numbers', type: 'symbol', source: 'numbers', minzoom: 16.7, layout: {'text-field': ['get', 'number'], 'text-font': ['Noto Sans Bold'],
+    'text-size': byZoom(16.7, 8.5, 17.3, 11, 18, 15, 20, 40), 'text-allow-overlap': true, 'text-ignore-placement': true}});
+  // Street names: white with a black edge from far away, black on the white road up close
+  const text = {'symbol-placement': 'line', 'text-padding': 4, 'text-field': ['coalesce', ['get', 'name:en'], ['get', 'name']], 'text-font': ['Noto Sans Bold']};
+  map.addLayer({id: 'names-far', type: 'symbol', ...names, filter: roads(...BIG, ...SMALL), minzoom: 13, maxzoom: 16.5, layout: {...text, 'symbol-spacing': 300, 'text-size': byZoom(13, 11, 16.5, 14)}, paint: {'text-color': '#fff', 'text-halo-color': '#000', 'text-halo-width': 2.5}});
+  map.addLayer({id: 'names-near', type: 'symbol', ...names, filter: roads(...BIG, ...SMALL), minzoom: 16.5, layout: {...text, 'symbol-spacing': 280, 'text-size': byZoom(16.5, 10.5, 18, 17, 20, 34), 'text-max-angle': 30}, paint: {'text-color': '#000'}});
+
+  // Click: the house under the pointer, or the closest one within a few pixels
+  const at = (p, reach) => map.queryRenderedFeatures([[p.x - reach, p.y - reach], [p.x + reach, p.y + reach]], {layers: ['houses', 'dots']});
+  map.on('click', e => {
+    const stop = map.queryRenderedFeatures([[e.point.x - 8, e.point.y - 8], [e.point.x + 8, e.point.y + 8]], {layers: ['metro', 'stampede', 'bus']})[0];
+    if (stop) return showStop(stop.layer.id, stop.properties);
+    const far = f => { const h = houses.get(f.properties.sbl), p = map.project(spot(h)); return (p.x - e.point.x) ** 2 + (p.y - e.point.y) ** 2; };
+    const hit = at(e.point, 0)[0] || at(e.point, 9).sort((a, b) => far(a) - far(b))[0];
+    if (hit) showPopup(houses.get(hit.properties.sbl));
+  });
+  let over = null;
+  map.on('mousemove', e => {
+    const hit = at(e.point, 0)[0], h = hit ? houses.get(hit.properties.sbl) : null;
+    if (h === over) return;
+    if (over) mark(over, {over: false});
+    if (h) mark(h, {over: true});
+    over = h; map.getCanvas().style.cursor = h ? 'pointer' : '';
+  });
+
+  addTransit();
+  setUpFilters();
+}
+const mark = (h, state) => map.setFeatureState({source: h.building ? 'houses' : 'dots', id: h.id}, state);
+let picked = null;
+function outline(h) { if (picked) mark(picked, {picked: false}); picked = h; if (h) mark(h, {picked: true}); }
+
+// Fade every house outside the spotlight (an owner's list), or nothing
+let spotlit = null;
+function spotlight(sbls) {
+  spotlit = sbls;
+  const look = sbls ? ['case', ['in', ['get', 'sbl'], ['literal', sbls]], 1, .15] : 1;
+  map.setPaintProperty('houses', 'fill-opacity', look); map.setPaintProperty('dots', 'circle-opacity', look); map.setPaintProperty('numbers', 'text-opacity', look);
+}
+// Leave space for the side panel when moving the map
+const room = () => $('panel').hidden ? {top: 90, bottom: 70, left: innerWidth <= 700 ? 40 : 320, right: innerWidth <= 700 ? 40 : 420}
+  : innerWidth > 700 ? {top: 90, bottom: 60, left: 470, right: 420} : {top: 80, left: 30, right: 30, bottom: innerHeight * .66 + 20};
+function frame(some, slow) {
+  const box = new maplibregl.LngLatBounds(); some.forEach(h => box.extend(h.at));
+  map.fitBounds(box, {padding: room(), maxZoom: 18, duration: slow || 1000});
+}
+const flyTo = h => frame([h]);
+
+const expired = h => h.expires && new Date(h.expires) < new Date();
+const rentalWords = h => !h.rental ? 'Not in the rental registry' : expired(h) ? 'Rental registration expired ' + day(h.expires) : 'Registered rental' + (h.expires ? ' through ' + day(h.expires) : '');
+
+// No public data says what's available right now, so hand that part to a web search
+const findListing = h => `<a target="_blank" rel="noopener" href="https://www.google.com/search?${new URLSearchParams({q: `"${nameOf(h)}" Buffalo NY for rent`})}">Search for a current listing</a>`;
+
+// The summary card sits under the logo instead of floating over the house,
+// so it never covers the street you're looking at.
+function closeCard() { $('card').hidden = true; if (picked && $('panel').hidden) outline(null); }
+
+function showPopup(h) {
+  outline(h);
+  const card = $('card'), more = h.problems.length - 3, x = '<button class="x" aria-label="Close">×</button>';
+  const size = [h.beds ? `${h.beds} bedrooms` : 'Bedrooms unknown', `about ${h.walk} min walk to South Campus`].join(' · ');
+  const fix = fixes[h.sbl], mine = fix ? ' <span class="tag mine">Your correction</span>' : '';
+  const rent = fix?.rent ? `<p><b>$${fix.rent.toLocaleString()} a month</b> for the whole house${h.beds ? `, about $${Math.round(fix.rent / h.beds).toLocaleString()} per bedroom` : ''}${fix.includes?.length ? ` · includes ${fix.includes.join(', ')}` : ''}</p>` : '';
+  const fixButton = '<button class="fix">Suggest a correction</button>';
+  if (h.tier === 'home') {
+    card.innerHTML = `${x}<div class="pop"><h2>${safe(nameOf(h))}</h2><span class="soft">${safe(h.area)}</span><p><span class="tag">Not for rent</span>${mine}</p><p>${fix ? 'You marked this as the owner’s home.' : 'Looks like the owner’s home.'}</p>${fixButton}</div>`;
+  } else {
+    card.innerHTML = `${x}<div class="pop">
+    <h2>${safe(nameOf(h))}</h2><span class="soft">${safe(h.area)}</span>
+    <p><span class="tag" style="background:${h.tier === 'rent' ? 'var(--for)' : '#a6e9c4'};color:#000">${h.tier === 'rent' ? 'For rent' : 'Probably for rent'}</span>${mine}</p>
+    <p><b>${size}</b></p>${rent}
+    <p>${h.open ? `<span class="tag ${h.kind}">${h.open} active</span> ` : ''}${h.closed ? `<span class="tag closed">${h.closed} closed</span>` : ''}${h.open || h.closed ? '' : '<span class="tag">No violations on record</span>'}</p>
+    ${h.problems.length ? `<ul>${h.problems.slice(0, 3).map(p => `<li><i style="background:${COLORS[p.level]}"></i><span>${safe(title(p.text) || 'No description')} <span class="soft">${safe((p.last || '').slice(0, 4))}</span></span></li>`).join('')}</ul>${more > 0 ? `<span class="soft">and ${more} more</span>` : ''}` : ''}
+    <p class="soft">${rentalWords(h)}${h.sbls.length > 1 ? ` · ${h.sbls.length} units, separate owners` : ''}${h.extra ? ` · ${h.extra.length + 1} buildings on this lot` : ''}</p><p>${findListing(h)}</p><button class="more">See the full record</button>${fixButton}</div>`;
+    card.querySelector('.more').onclick = () => { location.hash = 'h=' + h.sbl; };
+  }
+  card.querySelector('.x').onclick = closeCard;
+  card.querySelector('.fix').onclick = () => { location.hash = 'c=' + h.sbl; };
+  card.hidden = false;
+}
+
+/* ---------------------------------------------------------------------
+   STEP 5. THE FULL RECORD
+--------------------------------------------------------------------- */
+// PRIVACY RULE: only fetch an owner's name if the house is a registered rental or
+// the owner looks like a company. Otherwise it may simply be someone's home.
+const isCompany = name => new RegExp('\\b(' + COMPANY.join('|') + ')\\b', 'i').test(name || '');
+async function findOwner(h) {
+  if (h.sbls.length > 1) return null;                  // condo units each have their own owner
+  const onlyCompanies = h.rental ? '' : ' AND (' + COMPANY.map(w => `upper(owner1) like '% ${w}%'`).join(' OR ') + ')';
+  const [row] = await ask(PROPERTIES, {$select: 'owner1', $where: `sbl=${quoted(h.sbl)}${onlyCompanies}`, $limit: 1}, 'Looked for the owner, only if it’s a rental or a company.');
+  return row && (h.rental || isCompany(row.owner1)) ? row.owner1 : null;
+}
+const caution = `<p class="note">From City of Buffalo records. “Active” means the city hasn’t closed it yet, which can include problems already fixed.</p>`;
+
+async function showHouse(h, current) {
+  $('detail').innerHTML = `<h2>${safe(nameOf(h))}</h2><p>Getting the full record…</p>`;
+  $('card').hidden = true; tell(''); flyTo(h); spotlight(null); outline(h);
+  const [facts, violations, owner] = await Promise.all([
+    ask(PROPERTIES, {$select: 'prop_class_description,year_built', $where: `sbl=${quoted(h.sbl)}`, $limit: 1}, 'Got the building facts for one house.'),
+    ask(VIOLATIONS, {$select: 'date,status,description,comments', $where: `sbl in (${list(h.sbls)})`, $order: 'date DESC', $limit: 500}, 'Got every violation at one house.'),
+    findOwner(h)]);
+  if (!current()) return;
+  const f = facts[0] || {}, open = violations.filter(v => v.status === 'ACTIVE').length;
+  $('detail').innerHTML = `<h2>${safe(nameOf(h))}</h2><span class="soft">${safe(h.area)} · ${safe(title(f.prop_class_description))}</span>
+    <div class="facts"><div><b>${open}</b>marked active</div><div><b>${violations.length - open}</b>closed</div>
+      <div><b>${+f.year_built ? safe(f.year_built) : 'Unknown'}</b>year built</div><div><b>${!h.rental ? 'Not listed' : expired(h) ? 'Expired' : 'Yes'}</b>${rentalWords(h)}</div></div>
+    <h3>Owner on the 2026 tax roll</h3>
+    ${owner ? `<b>${safe(owner)}</b><button class="more" id="others">Show this owner’s houses on the map</button>`
+            : h.sbls.length > 1 ? `<p>${h.sbls.length} units here, each with its own owner.</p>` : '<p>Hidden for privacy.</p>'}
+    <p>${findListing(h)}</p>${violations.length ? '' : '<h3>No violations on record</h3><p>None written up since 2016. That’s not the same as passing an inspection.</p>'}
+    ${ORDER.map(kind => [kind, violations.filter(v => kindOf(v) === kind)]).filter(g => g[1].length).map(([kind, some]) => `<h3>${kind} (${some.length})</h3>` + some.map(v => `<div class="v">
+      <b>${safe(title(v.description) || 'No description')}</b><br><span class="tag ${v.status === 'ACTIVE' ? LEVEL[kind] : ''}">${v.status === 'ACTIVE' ? 'Active' : v.status === 'COMPLIED' ? 'Closed' : safe(v.status || 'No status')}</span> <span class="soft">${day(v.date)}</span>
+      ${v.comments ? `<p>Inspector’s note: ${safe(v.comments)}</p>` : ''}</div>`).join('')).join('')}${caution}`;
+  if (owner) $('others').onclick = () => { location.hash = 'o=' + h.sbl; };
+}
+
+/* ---------------------------------------------------------------------
+   STEP 6. THE OWNER'S OTHER HOUSES
+   Find every property with exactly the same owner name, then fade the rest.
+--------------------------------------------------------------------- */
+async function showOwner(h, current) {
+  $('detail').innerHTML = '<h2>Finding this owner’s houses…</h2>';
+  const owner = await findOwner(h);
+  if (!current()) return;
+  if (!owner) { $('detail').innerHTML = '<h2>Owner hidden</h2><p>This may be someone’s own home.</p>'; return; }
+  let ids = (await ask(PROPERTIES, {$select: 'sbl', $where: `owner1=${quoted(owner)} AND property_class_code between '200' and '499'`, $limit: 1000}, 'Found every property in Buffalo under that exact name.')).map(r => r.sbl);
+  if (!isCompany(owner)) {                // for a person, keep registered rentals only
+    const keep = new Set();
+    for (let i = 0; i < ids.length; i += 150) for (const r of await ask(RENTALS, {$select: 'sbl', $where: `sbl in (${list(ids.slice(i, i + 150))})`, $limit: 1000}, 'Kept only the registered rentals.')) keep.add(r.sbl);
+    ids = ids.filter(id => keep.has(id));
+  }
+  if (!current()) return;
+  const shown = [...new Set(ids.map(id => houseOf.get(id)).filter(Boolean))].sort((a, b) => RANK.indexOf(a.kind) - RANK.indexOf(b.kind) || b.open - a.open || a.street.localeCompare(b.street) || a.number - b.number);
+  const away = ids.length - shown.length, active = shown.filter(x => x.open).length;
+  $('detail').innerHTML = `<h2>${safe(owner)}</h2>
+    <p><b>${shown.length} on this map</b>, ${active} with a violation marked active.${away ? ` Another ${away} elsewhere in Buffalo.` : ''}</p>
+    ${shown.map(x => `<button class="pick" data-id="${safe(x.sbl)}"><span>${safe(nameOf(x))}</span><span class="tag ${x.kind}">${x.open ? x.open + ' active' : x.closed ? x.closed + ' closed' : 'none'}</span></button>`).join('')}
+    <p>${isCompany(owner) ? 'Landlords often use more than one company, so there may be more.' : 'Registered rentals only. Different people can share a name.'}</p>${caution}`;
+  $('detail').querySelectorAll('.pick').forEach(b => b.onclick = () => { const x = houses.get(b.dataset.id); flyTo(x); outline(x); });
+  $('card').hidden = true; outline(null); spotlight(shown.map(x => x.sbl)); frame(shown.length ? shown : [h]);
+}
+
+/* ---------------------------------------------------------------------
+   STEP 7. SEARCH
+   "45 Northrup Place" becomes number 45, street NORTHRUP, because the city
+   leaves off "Place". It also writes "West Winspear" as WINSPEAR WEST.
+--------------------------------------------------------------------- */
+function search(typed) {
+  const text = typed.toUpperCase().replace(/[^A-Z0-9' ]/g, ' ').replace(/\s+/g, ' ').trim();
+  const number = (text.match(/^\d+(?= )/) || [''])[0];
+  const street = text.slice(number.length).trim().replace(/ (AVENUE|AVE|AV|STREET|ST|PLACE|PL|ROAD|RD|DRIVE|DR|COURT|CT|PARKWAY|PKWY|BOULEVARD|BLVD|LANE|LN|TERRACE|TER)$/, '');
+  if (street.length < 3) return tell('Type at least three letters of a street name.');
+  const flip = street.replace(/^(NORTH|SOUTH|EAST|WEST) (.+)/, '$2 $1'), all = [...houses.values()];
+  const exact = all.filter(h => h.street === street || h.street === flip);
+  const onStreet = exact.length ? exact : all.filter(h => h.street.startsWith(street) || h.street.startsWith(flip));
+  if (!onStreet.length) return tell(`No “${typed.trim()}” on this map.`);
+  closePanel();
+  const hit = number && onStreet.find(h => h.number === number);
+  if (hit) { tell(''); showPopup(hit); flyTo(hit); return; }
+  else if (number) {
+    // Not on file. It's often part of a neighbor's lot, so go to the nearest number on the same side.
+    const side = onStreet.filter(h => h.number % 2 === number % 2), gap = h => Math.abs(+h.number - +number);
+    const near = side.sort((a, b) => !!b.extra - !!a.extra || gap(a) - gap(b)).find(h => gap(h) <= 6) || side.sort((a, b) => gap(a) - gap(b))[0];
+    if (!near) { closeCard(); tell(`The city has no ${number} ${title(street)}.`); frame(onStreet); return; }
+    tell(`The city has no ${number} ${title(street)}. It may be filed under ${nameOf(near)}.`); showPopup(near); flyTo(near);
+  }
+  else { closeCard(); tell(''); frame(onStreet); }
+}
+$('form').onsubmit = e => { e.preventDefault(); if (entered) search($('box').value); };
+
+/* ---------------------------------------------------------------------
+   STEP 8. DECIDE WHICH SIDE PANEL TO SHOW
+   The part of the web address after # says what's open, so the browser's
+   Back button works:  #h=parcel (house)   #o=parcel (owner)   #how
+--------------------------------------------------------------------- */
+let visit = 0;
+function closePanel() { if (location.hash) history.pushState(null, '', location.pathname + location.search); showPanel(); }
+$('close').onclick = closePanel;
+addEventListener('keydown', e => { if (e.key === 'Escape') { $('panel').hidden ? closeCard() : closePanel(); } });
+addEventListener('popstate', showPanel);
+
+async function showPanel() {
+  const mine = ++visit, [what, id] = location.hash.slice(1).split('='), h = houses.get(id);
+  const wantsHouse = (what === 'h' || what === 'o') && h && h.tier !== 'home', wantsFix = what === 'c' && h;
+  if (wantsHouse || wantsFix || what === 'how') $('card').hidden = true;
+  $('panel').hidden = !(wantsHouse || wantsFix || what === 'how');
+  $('how').hidden = what !== 'how'; $('detail').hidden = what === 'how';
+  $('panel').scrollTop = 0;
+  document.body.classList.toggle('busy', !$('panel').hidden);
+  if (wantsFix) { spotlight(null); outline(h); showFixForm(h); return; }
+  if (!wantsHouse) { if (map?.getLayer('houses')) { spotlight(null); outline(null); } return; }
+  try { await (what === 'h' ? showHouse : showOwner)(h, () => mine === visit); }
+  catch (problem) { if (mine === visit) $('detail').innerHTML = `<h2>Couldn’t get that record</h2><p>Close this and try again. Details: ${safe(problem.message)}</p>`; }
+}
+
+/* ---------------------------------------------------------------------
+   STEP 10. THE FILTER
+   Every house carries its bedrooms, walk and safety flag. A filter is just
+   a rule the map checks for each house, so changing one recolors instantly.
+--------------------------------------------------------------------- */
+// The edge of South Campus, traced from OpenStreetMap
+const CAMPUS = [
+  [[-78.82016, 42.95617], [-78.81893, 42.95727], [-78.81828, 42.95765], [-78.81702, 42.95814], [-78.81619, 42.95843], [-78.81557, 42.95853], [-78.81557, 42.95617]],
+  [[-78.81557, 42.94903], [-78.81875, 42.9491], [-78.81875, 42.94949], [-78.82109, 42.94951], [-78.82133, 42.94969], [-78.823, 42.95067], [-78.82208, 42.9515], [-78.82407, 42.95268], [-78.81959, 42.95667], [-78.81557, 42.95667]],
+  [[-78.81408, 42.95855], [-78.81393, 42.95617], [-78.81626, 42.95617], [-78.81626, 42.9584], [-78.81564, 42.95853]],
+  [[-78.81394, 42.95667], [-78.81378, 42.94902], [-78.81626, 42.94905], [-78.81626, 42.95667]]].map(ring => ring.map(flat));
+function walkTo(h) {
+  const p = flat(h.building ? h.building.middle : h.at);
+  let best = Infinity;
+  for (const ring of CAMPUS) for (let i = 0; i < ring.length; i++) {        // closest point on each edge
+    const a = ring[i], b = ring[(i + 1) % ring.length], dx = b[0] - a[0], dy = b[1] - a[1];
+    const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy)));
+    best = Math.min(best, Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy));
+  }
+  return Math.max(1, Math.round(best * 1.3 / 80));                         // streets aren't straight; people walk ~80 m a minute
+}
+
+const FOR = '#39d98a', MAYBE = '#a6e9c4', NOT = '#25282e', MISS = '#3d424b';
+const want = {beds: 0, walk: 0, safe: false, reg: false};
+let mode = 'rent';                                     // 'rent' colors by for rent, 'problems' by violations
+
+const fits = h => h.tier !== 'home' && (!want.beds || h.beds >= want.beds) && (!want.walk || h.walk <= want.walk) && (!want.safe || !h.safety) && (!want.reg || h.tier === 'rent');
+
+function applyFilters() {
+  // The same rule as fits(), written in the map's own language so it can color 15,000 houses at once
+  const rules = [['!=', ['get', 'tier'], 'home']];
+  if (want.beds) rules.push(['>=', ['get', 'beds'], want.beds]);
+  if (want.walk) rules.push(['<=', ['get', 'walk'], want.walk]);
+  if (want.safe) rules.push(['!', ['get', 'safety']]);
+  if (want.reg) rules.push(['==', ['get', 'tier'], 'rent']);
+  const look = mode === 'rent' ? ['match', ['get', 'tier'], 'rent', FOR, MAYBE] : ['match', ['get', 'kind'], ...Object.entries(COLORS).flat(), '#8e97a8'];
+  const color = ['case', ['==', ['get', 'tier'], 'home'], NOT, ['all', ...rules], look, MISS];
+  map.setPaintProperty('houses', 'fill-color', color);
+  map.setPaintProperty('dots', 'circle-color', color);
+  map.setPaintProperty('numbers', 'text-color', ['case', ['all', ...rules], '#000', '#8a919c']);
+
+  const on = Object.values(want).filter(Boolean).length, count = [...houses.values()].filter(fits).length;
+  $('fnum').textContent = `${count.toLocaleString()} ${count === 1 ? 'place' : 'places'} for rent match`;
+  $('fsum').textContent = on ? `${on} on · ${count.toLocaleString()} match` : '';
+  $('clear').hidden = !on;
+  drawKey(on);
+}
+
+function drawKey(on) {
+  const row = (color, label) => `<button tabindex="-1" style="cursor:default"><i style="background:${color}"></i>${label}</button>`;
+  $('key').innerHTML = `<div class="mode" role="group" aria-label="Color by">
+      <button data-m="rent" aria-pressed="${mode === 'rent'}">For rent</button><button data-m="problems" aria-pressed="${mode === 'problems'}">Problems</button></div>` +
+    (mode === 'rent' ? row(FOR, 'For rent') + row(MAYBE, 'Probably for rent')
+      : ['safety', 'living', 'minor', 'closed', 'none'].map(k => row(COLORS[k], LABELS[k])).join('')) +
+    (on ? row(MISS, 'Doesn’t match your filters') : '') + row(NOT, 'Not for rent: owner’s home') +
+    `<div class="stops">${Object.entries(TRANSIT).map(([k, t]) => `<button data-t="${k}" aria-pressed="${showing[k]}"><i style="background:${t.color}"></i>${t.short}</button>`).join('')}</div>` +
+    `<p>Not necessarily available now.</p><a href="#how">How it works</a>`;
+  $('key').querySelectorAll('[data-m]').forEach(b => b.onclick = () => { mode = b.dataset.m; applyFilters(); });
+  $('key').querySelectorAll('[data-t]').forEach(b => b.onclick = () => toggleTransit(b.dataset.t));
+}
+
+function setUpFilters() {
+  const chips = (id, list, field, label) => {
+    $(id).innerHTML = list.map(v => `<button data-v="${v}" aria-pressed="false">${label(v)}</button>`).join('');
+    $(id).querySelectorAll('button').forEach(b => b.onclick = () => {
+      want[field] = want[field] === +b.dataset.v ? 0 : +b.dataset.v;      // click again to turn it off
+      $(id).querySelectorAll('button').forEach(c => c.setAttribute('aria-pressed', +c.dataset.v === want[field]));
+      applyFilters();
+    });
+  };
+  chips('beds', [3, 4, 5, 6, 7, 8], 'beds', v => v + '+');
+  chips('walk', [5, 10, 15, 20], 'walk', v => v + ' min');
+  $('safe').onchange = () => { want.safe = $('safe').checked; applyFilters(); };
+  $('reg').onchange = () => { want.reg = $('reg').checked; applyFilters(); };
+  $('clear').onclick = () => {
+    Object.assign(want, {beds: 0, walk: 0, safe: false, reg: false}); $('safe').checked = $('reg').checked = false;
+    document.querySelectorAll('.chips [aria-pressed]').forEach(c => c.setAttribute('aria-pressed', false)); applyFilters();
+  };
+  $('ftop').onclick = () => { const shut = $('filters').classList.toggle('shut'); $('ftop').setAttribute('aria-expanded', !shut); };
+  if (innerWidth <= 700) { $('filters').classList.add('shut'); $('ftop').setAttribute('aria-expanded', false); }
+  $('logo').onclick = () => { closeCard(); closePanel(); map.flyTo({center: [-78.8246, 42.9487], zoom: innerWidth > 700 ? 16.4 : 16, duration: 1600}); };
+  applyFilters();
+}
+
+/* ---------------------------------------------------------------------
+   STEP 11. CORRECTIONS FROM PEOPLE WHO KNOW THE HOUSE
+   For now corrections are saved in this browser and change the map right
+   away. Once the site is online, saveFixes() is the one place to send
+   them to a shared database instead.
+--------------------------------------------------------------------- */
+const KEEP = 'rent-it-corrections';
+let fixes = {};
+try { fixes = JSON.parse(localStorage.getItem(KEEP)) || {}; } catch { fixes = {}; }
+const saveFixes = () => { try { localStorage.setItem(KEEP, JSON.stringify(fixes)); } catch {} };
+const UTILITIES = ['heat', 'electric', 'water', 'internet'];
+
+// A correction wins over the city's record, but the city's version is kept underneath
+function applyFix(h) {
+  const f = fixes[h.sbl] || {};
+  h.beds = f.beds || h.official.beds;
+  h.tier = f.status === 'rented' ? (h.rental ? 'rent' : 'maybe') : f.status === 'owner' ? 'home' : h.official.tier;
+}
+
+function showFixForm(h) {
+  const f = fixes[h.sbl] || {}, v = x => x == null ? '' : safe(x);
+  const opt = (value, label, now) => `<option value="${value}"${now === value ? ' selected' : ''}>${label}</option>`;
+  $('detail').innerHTML = `<h2>Correct ${safe(nameOf(h))}</h2>
+    <p class="soft">Fill in only what you know.</p>
+    <form id="fixform">
+      <label for="f-beds">Bedrooms <span class="soft">(city says ${h.official.beds || 'unknown'})</span></label><input id="f-beds" type="number" inputmode="numeric" min="1" max="20" value="${v(f.beds)}">
+      <fieldset><legend>Who lives there?</legend>
+        <label><input type="radio" name="f-status" value="rented"${f.status === 'rented' ? ' checked' : ''}> Tenants</label>
+        <label><input type="radio" name="f-status" value="owner"${f.status === 'owner' ? ' checked' : ''}> The owner</label>
+        <label><input type="radio" name="f-status" value=""${!f.status ? ' checked' : ''}> Not sure</label></fieldset>
+      <label for="f-rent">Total monthly rent, whole house <span class="soft">($)</span></label><input id="f-rent" type="number" inputmode="numeric" min="1" max="30000" value="${v(f.rent)}">
+      <fieldset><legend>Rent includes</legend>${UTILITIES.map(u => `<label><input type="checkbox" name="f-inc" value="${u}"${f.includes?.includes(u) ? ' checked' : ''}> ${title(u)}</label>`).join('')}</fieldset>
+      <label for="f-winter">Winter utility bills, whole house <span class="soft">($ a month)</span></label><input id="f-winter" type="number" inputmode="numeric" min="0" max="5000" value="${v(f.winter)}">
+      <label for="f-lease">Lease runs</label><input id="f-lease" maxlength="40" placeholder="June to May" value="${v(f.lease)}">
+      <label for="f-year">School year</label><select id="f-year">${opt('', 'Pick one', f.year)}${['2025-26', '2026-27', '2027-28'].map(y => opt(y, y.replace('-', '–'), f.year)).join('')}</select>
+      <label for="f-how">How do you know?</label><select id="f-how">${opt('', 'Pick one', f.how)}${['I live there', 'I used to live there', 'I toured it', 'I’m the owner or landlord', 'Other'].map(x => opt(x, x, f.how)).join('')}</select>
+      <label for="f-note">Notes <span class="soft">(no names)</span></label><textarea id="f-note" maxlength="300">${v(f.note)}</textarea>
+      <button class="more">Save correction</button>${fixes[h.sbl] ? '<button type="button" class="fix" id="f-undo">Remove my correction</button>' : ''}
+    </form>`;
+
+  const num = (id, max) => { const x = Math.round(+$(id).value); return x > 0 && x <= max ? x : undefined; };
+  $('fixform').onsubmit = e => {
+    e.preventDefault();
+    const entry = {address: nameOf(h), beds: num('f-beds', 20), status: document.querySelector('[name=f-status]:checked')?.value || undefined,
+      rent: num('f-rent', 30000), includes: [...document.querySelectorAll('[name=f-inc]:checked')].map(c => c.value), winter: num('f-winter', 5000),
+      lease: $('f-lease').value.trim() || undefined, year: $('f-year').value || undefined, how: $('f-how').value || undefined, note: $('f-note').value.trim() || undefined};
+    if (!entry.includes.length) delete entry.includes;
+    const filled = Object.keys(entry).filter(k => k !== 'address' && entry[k] !== undefined);
+    if (!filled.length) return tell('Fill in at least one thing first.');
+    entry.saved = new Date().toISOString();
+    fixes[h.sbl] = JSON.parse(JSON.stringify(entry));                         // drops the blanks
+    saveFixes(); applyFix(h); refreshMap(); closePanel(); showPopup(h); tell('Saved. Thanks for fixing it!');
+  };
+  if ($('f-undo')) $('f-undo').onclick = () => { delete fixes[h.sbl]; saveFixes(); applyFix(h); refreshMap(); closePanel(); showPopup(h); tell('Correction removed.'); };
+}
+
+/* ---------------------------------------------------------------------
+   STEP 12. BUS, METRO AND STAMPEDE STOPS
+   Saved into this file from NFTA's schedule data and OpenStreetMap, so they
+   need no extra loading. Each stop is [longitude, latitude, name, routes].
+--------------------------------------------------------------------- */
+const BUS = [[-78.88181,42.94047,"Amherst St & 601 Amherst St","32"],[-78.81431,42.94019,"Amherst St & Bailey Ave","32"],[-78.88284,42.94068,"Amherst St & Bridgeman St","32"],[-78.88559,42.9398,"Amherst St & Bush St","32"],[-78.82285,42.94017,"Amherst St & Clarence Ave","32"],[-78.85575,42.94114,"Amherst St & Colvin Ave","32"],[-78.8174,42.94013,"Amherst St & Comstock Ave","32"],[-78.84651,42.94035,"Amherst St & Crescent Ave","32"],[-78.86776,42.94057,"Amherst St & Delaware Ave","32"],[-78.8668,42.94048,"Amherst St & Delaware Ave","32"],[-78.84315,42.94038,"Amherst St & Duane Terrace","32"],[-78.86339,42.94054,"Amherst St & Edge Park Ave","32"],[-78.81966,42.94011,"Amherst St & Elmer Ave","32"],[-78.87877,42.94057,"Amherst St & Elmwood Ave","32"],[-78.87761,42.94064,"Amherst St & Elmwood Ave","32"],[-78.84376,42.94026,"Amherst St & Fairfield St","32"],[-78.8894,42.93836,"Amherst St & Grant St","32"],[-78.8451,42.94042,"Amherst St & Greenfield St","32"],[-78.83147,42.94019,"Amherst St & Hill St","32"],[-78.87229,42.94055,"Amherst St & Lincoln Parkway","32"],[-78.83788,42.9403,"Amherst St & Main St","32"],[-78.82832,42.94015,"Amherst St & Manhattan Ave","32"],[-78.86203,42.94051,"Amherst St & New Amsterdam Ave","32"],[-78.85698,42.941,"Amherst St & Nichols School","32"],[-78.86024,42.94049,"Amherst St & Nottingham Terrace","32"],[-78.83633,42.94025,"Amherst St & Pannell St","32"],[-78.83899,42.94024,"Amherst St & Parker Ave","8 19 23 32 104 110"],[-78.82127,42.94009,"Amherst St & Parkridge Ave","32"],[-78.8505,42.9404,"Amherst St & Parkside Ave","32"],[-78.88747,42.93912,"Amherst St & Peter St","32"],[-78.84758,42.94041,"Amherst St & Summit Ave","32"],[-78.84923,42.94038,"Amherst St & Woodward Ave","32"],[-78.81373,42.95561,"Bailey Ave & Michael Road","13 19"],[-78.81396,42.95665,"Bailey Ave & 3675 Bailey Ave","13 19 81"],[-78.81378,42.95347,"Bailey Ave & UB Dental School","13 19 81"],[-78.81365,42.94032,"Bailey Ave & Amherst St","13 19 32 81"],[-78.81355,42.94329,"Bailey Ave & Dartmouth Ave","13 19"],[-78.8136,42.92239,"Bailey Ave & East Delavan Ave","12 19 26 102"],[-78.81378,42.92638,"Bailey Ave & Doris Ave","12 19 23"],[-78.81358,42.92502,"Bailey Ave & Gerald Place","12 19 102"],[-78.81389,42.96355,"Bailey Ave & Grover Cleveland Highway","49"],[-78.81364,42.93644,"Bailey Ave & Hastings Ave","19"],[-78.81376,42.9426,"Bailey Ave & Hewett Ave","13 19 81"],[-78.81362,42.93812,"Bailey Ave & Kensington Ave","13 19 32 81"],[-78.81361,42.91923,"Bailey Ave & 2371 Bailey Ave","12 19 102"],[-78.81367,42.92984,"Bailey Ave & Langfield Drive","19 102"],[-78.81377,42.92471,"Bailey Ave & Langmeyer Ave","12 19 23"],[-78.81375,42.95792,"Bailey Ave & Main St","13 19"],[-78.8138,42.96034,"Bailey Ave & Crosby Circle","44 49"],[-78.81368,42.9281,"Bailey Ave & Manhart St","12 19 23 102"],[-78.81366,42.93466,"Bailey Ave & Martha Ave","19"],[-78.81367,42.94593,"Bailey Ave & Minnesota Ave","13 19 81"],[-78.81379,42.919,"Bailey Ave & Northland Ave","12 19"],[-78.81367,42.93224,"Bailey Ave & Oakmont Ave","19 102"],[-78.81357,42.92669,"Bailey Ave & Proctor Ave","12 19 102"],[-78.81356,42.93377,"Bailey Ave & Roosevelt Ave","19"],[-78.81379,42.94438,"Bailey Ave & Shirley Ave","13 19 81"],[-78.81378,42.96291,"North Bailey Ave & Park Circle","44"],[-78.81361,42.95085,"Bailey Ave & Veterans Hospital","13 19"],[-78.81389,42.95168,"Bailey Ave & Veterans Hospital","13 19 81"],[-78.81369,42.92078,"Bailey Ave & Wecker St","12 19 102"],[-78.8137,42.94867,"Bailey Ave & Winspear Ave","13 19 81"],[-78.81401,42.94101,"Berkshire Ave & Bailey Ave","32"],[-78.81727,42.94096,"Berkshire Ave & Comstock Ave","32"],[-78.82138,42.94092,"Berkshire Ave & Parkridge Ave","32"],[-78.79503,42.94446,"Century Road & Cleveland Drive","32"],[-78.78987,42.94494,"Cleveland Drive & Charnwood Drive","32"],[-78.78541,42.94501,"Cleveland Drive & Harlem Road","32"],[-78.79275,42.94492,"Cleveland Drive & Highview Court","32"],[-78.78668,42.94501,"Cleveland Drive & Marsdale Road","32"],[-78.78718,42.94489,"Cleveland Drive & Mt Vernon Road","32"],[-78.8584,42.96987,"Colvin Boulevard & 1069 Colvin Boulevard","11"],[-78.85822,42.96363,"Colvin Boulevard & Argonne Ave","11"],[-78.85831,42.96389,"Colvin Boulevard & Argonne Drive","11"],[-78.85833,42.96562,"Colvin Boulevard & Crosby Ave","11"],[-78.85845,42.96881,"Colvin Boulevard & Deerhurst Park Boulevard","11"],[-78.85899,42.948,"Colvin Ave & Hertel Ave","11"],[-78.85863,42.95873,"Colvin Boulevard & Kenmore Ave","11"],[-78.85833,42.96218,"Colvin Boulevard & Knowlton Ave","11"],[-78.85841,42.96724,"Colvin Boulevard & Nassau Ave","11"],[-78.85844,42.96012,"Colvin Boulevard & Parkwood Ave","11"],[-78.85887,42.95701,"Colvin Ave & Sanders Road","11"],[-78.85898,42.95149,"Colvin Ave & Tacoma Ave","11"],[-78.85894,42.9545,"Colvin Ave & Taunton Place","11"],[-78.85837,42.96151,"Colvin Boulevard & Warren Ave","11"],[-78.88522,42.92211,"Delavan Ave & Baynes St","26 101"],[-78.8794,42.92222,"Delavan Ave & Bidwell Parkway","26 101"],[-78.87409,42.92226,"Delavan Ave & Brantford Place","26 101"],[-78.87016,42.92228,"Delavan Ave & Chapin Parkway","26 101"],[-78.80602,42.92268,"Delavan Ave & Courtland Ave","26"],[-78.86745,42.92228,"Delavan Ave & Delaware Ave","26 101"],[-78.83293,42.9218,"Delavan Ave & Dutton Ave","26"],[-78.87704,42.92222,"Delavan Ave & Elmwood Ave","26 101"],[-78.80032,42.92272,"Delavan Ave & Erb St","26"],[-78.83983,42.92181,"Delavan Ave & Fillmore Ave","26"],[-78.80238,42.92279,"Delavan Ave & Freund St","26"],[-78.88978,42.92211,"Delavan Ave & Grant St","26"],[-78.82877,42.92212,"Delavan Ave & Grider St","26"],[-78.86229,42.92225,"Delavan Ave & Harvard Place","26 101"],[-78.81768,42.92258,"Delavan Ave & Herbert St","26"],[-78.84702,42.92195,"Delavan Ave & Pansy Place","26"],[-78.85431,42.92214,"Delavan Ave & Jefferson Ave","18 26"],[-78.86481,42.92229,"Delavan Ave & Linwood Ave","26 101"],[-78.85689,42.92221,"Delavan Ave & Main St","26"],[-78.82475,42.92249,"Delavan Ave & Moselle St","26"],[-78.8089,42.92266,"Delavan Ave & Newburg St","26"],[-78.82083,42.92255,"Delavan Ave & Northumberland Ave","26"],[-78.88769,42.92209,"Delavan Ave & Parkdale Ave","26 101"],[-78.79251,42.92273,"Delavan Ave & Pine Ridge Road","26"],[-78.84982,42.922,"Delavan Ave & Pleasant Place","26"],[-78.79578,42.92279,"Delavan Ave & Preston Road","26"],[-78.88145,42.92217,"Delavan Ave & Richmond Ave","26 101"],[-78.83548,42.92177,"Delavan Ave & Longview Ave","23 26"],[-78.8269,42.92232,"Delavan Ave & Schuele St","26"],[-78.86736,42.93792,"Delaware Ave & 1975 Delaware Ave","11 25 32"],[-78.86874,42.94989,"Delaware Ave & 2401 Delaware Ave","25"],[-78.86756,42.94053,"Delaware Ave & Amherst St","11 25"],[-78.86904,42.95392,"Delaware Ave & Avery Ave","25"],[-78.87049,42.96667,"Delaware Ave & Chapel Road","25"],[-78.87085,42.96984,"Delaware Ave & Courier Boulevard","25"],[-78.8674,42.92234,"Delaware Ave & Delavan Ave","11 25"],[-78.87011,42.96313,"Delaware Ave & Delaware Road","25"],[-78.86763,42.92777,"Delaware Ave & Forest Ave","11 25"],[-78.86776,42.92106,"Delaware Ave & Gates Circle","11 25"],[-78.86804,42.94236,"Delaware Ave & Great Arrow Ave","11 25"],[-78.86846,42.94771,"Delaware Ave & Hertel Ave","11 25"],[-78.86959,42.95726,"Delaware Ave & Hinman Ave","25"],[-78.86754,42.92528,"Delaware Ave & Inwood Place","11 25"],[-78.86966,42.95897,"Delaware Ave & Kenmore Ave","25"],[-78.87065,42.96814,"Delaware Ave & Kenwood Road","25"],[-78.87073,42.96781,"Delaware Ave & Kinsey Ave","25"],[-78.86809,42.91944,"Delaware Ave & Lancaster Ave","11 25"],[-78.86996,42.9612,"Delaware Ave & LaSalle Ave","25"],[-78.86817,42.94479,"Delaware Ave & Linden Ave","11 25"],[-78.8671,42.93668,"Delaware Ave & Middlesex Road","11 25 32"],[-78.8703,42.96513,"Delaware Ave & Nash Road","25"],[-78.86639,42.93558,"Delaware Ave & Nottingham Terrace","11 25 32"],[-78.86957,42.95994,"Delaware Ave & Parkwood Ave","25"],[-78.86765,42.94228,"Delaware Ave & Rand Ave","11 25"],[-78.86926,42.95683,"Delaware Ave & Sanders Road","25"],[-78.87103,42.96955,"Delaware Ave & Shepard Ave","25"],[-78.86892,42.9517,"Delaware Ave & Tacoma Ave","25"],[-78.86988,42.96064,"Delaware Ave & Tremaine Ave","25"],[-78.8706,42.96634,"Delaware Ave & Tremont Ave","25"],[-78.8699,42.96185,"Delaware Ave & Warren Ave","25"],[-78.87039,42.96478,"Delaware Ave & Westgate Road","25"],[-78.79913,42.93148,"Eggert Road & 246 Eggert Road","12"],[-78.79893,42.93126,"Eggert Road & 247 Eggert Road","12"],[-78.80189,42.94069,"Eggert Road & 456 Eggert Road","12"],[-78.80143,42.94043,"Eggert Road & Cleveland Drive","12"],[-78.79918,42.93774,"Eggert Road & Davidson Ave","12"],[-78.80329,42.94567,"Eggert Road & Eldon Road","12"],[-78.79903,42.93398,"Eggert Road & Gail Ave","12"],[-78.80315,42.94196,"Eggert Road & Kensington Ave","12"],[-78.79894,42.93795,"Eggert Road & Kenville Road","12"],[-78.79971,42.92995,"Eggert Road & Langfield Drive","12"],[-78.79905,42.9353,"Eggert Road & Millicent Ave","12"],[-78.80354,42.94596,"Eggert Road & Minnesota Ave","12"],[-78.80333,42.94427,"Eggert Road & Shirley Ave","12"],[-78.80321,42.948,"Eggert Road & Winspear Ave","12"],[-78.87677,42.92973,"Elmwood Ave & 1199 Elmwood Ave","20 101"],[-78.87844,42.94591,"Elmwood Ave & 1750 Elmwood Ave","20"],[-78.87805,42.94563,"Elmwood Ave & 1771 Elmwood Ave","5 20"],[-78.87805,42.95219,"Elmwood Ave & 2021 Elmwood Ave","5 20"],[-78.87814,42.95509,"Elmwood Ave & 2128 Elmwood Ave","5 20"],[-78.87857,42.94067,"Elmwood Ave & Amherst St","5 20"],[-78.87702,42.91873,"Elmwood Ave & Auburn Ave","20 101"],[-78.8769,42.92607,"Elmwood Ave & Bird Ave","20 101"],[-78.87839,42.93757,"Elmwood Ave & Chatham Ave","5 20 32 101"],[-78.8769,42.9222,"Elmwood Ave & Delavan Ave","20 26 101"],[-78.87703,42.92799,"Elmwood Ave & Forest Ave","20 101"],[-78.87829,42.94222,"Elmwood Ave & Great Arrow Ave","5 20"],[-78.8786,42.94249,"Elmwood Ave & Grote St","20"],[-78.87818,42.94772,"Elmwood Ave & Hertel Ave","5 20"],[-78.87853,42.95865,"Elmwood Ave & Kenmore Ave","5 20"],[-78.87869,42.93816,"Elmwood Ave & McKinley High School","3 5 20 23 26 32 101 102"],[-78.87843,42.95217,"Elmwood Ave & 1996 Elmwood Ave","20"],[-78.87799,42.93566,"Elmwood Ave & Nottingham Terrace","5 20 32 101 102"],[-78.87713,42.93045,"Elmwood Ave & Psychiatric Center","20"],[-78.87694,42.93221,"Elmwood Ave & Rockwell Road","20 101"],[-78.87873,42.9692,"Elmwood Ave & Shepard Ave","20"],[-78.8785,42.95488,"Elmwood Ave & Tops Market","20"],[-78.87868,42.96003,"Elmwood Ave & Tremaine Ave","20"],[-78.87867,42.9636,"Elmwood Ave & Victoria Boulevard","20"],[-78.87867,42.96511,"Elmwood Ave & Wabash Ave","20"],[-78.87869,42.96665,"Elmwood Ave & Washington Ave","20"],[-78.81396,42.92274,"East Delavan Ave & Bailey Ave","23 26"],[-78.84523,42.92204,"East Delavan Ave & Blaine Ave","26"],[-78.80564,42.92281,"East Delavan Ave & Hazelwood Ave","26"],[-78.82626,42.92245,"East Delavan Ave & Deerfield Ave","23 26"],[-78.83957,42.92193,"East Delavan Ave & Fillmore Ave","26"],[-78.82962,42.92218,"East Delavan Ave & Grider St","23 26"],[-78.84243,42.92194,"East Delavan Ave & Humboldt Parkway","26"],[-78.84938,42.92212,"East Delavan Ave & Meech St","26"],[-78.82046,42.92268,"East Delavan Ave & Northumberland Ave","23 26"],[-78.81638,42.92272,"East Delavan Ave & Olympic Ave","23 26"],[-78.79287,42.92284,"East Delavan Ave & Pine Ridge Road","26"],[-78.80925,42.92276,"East Delavan Ave & Roslyn St","26"],[-78.83212,42.92198,"East Delavan Ave & MST","23 26"],[-78.79964,42.92286,"East Delavan Ave & Wright Road","26"],[-78.82396,42.92265,"East Delavan Ave & Wyoming Ave","23 26"],[-78.8393,42.92312,"Fillmore Ave & Appenheimer Ave","23"],[-78.83907,42.93769,"Fillmore Ave & Chalmers Ave","23"],[-78.8393,42.92167,"Fillmore Ave & Delavan Ave","23"],[-78.83918,42.93131,"Fillmore Ave & Dewey Ave","23 110"],[-78.83928,42.93001,"Fillmore Ave & Gesl St","23"],[-78.83927,42.93417,"Fillmore Ave & Jewett Parkway","23"],[-78.8392,42.92739,"Fillmore Ave & Kensington Ave","23"],[-78.83918,42.9329,"Fillmore Ave & Leroy Ave","23 110"],[-78.83916,42.93863,"Fillmore Ave & Main St","23 110"],[-78.83924,42.91908,"Fillmore Ave & Northland Ave","23"],[-78.83916,42.93609,"Fillmore Ave & Rodney Ave","23 110"],[-78.83907,42.92968,"Fillmore Ave & Van Gorder St","23 110"],[-78.83907,42.93472,"Fillmore Ave & Wakefield Ave","23 110"],[-78.88894,42.92768,"Forest Ave & Barry Place","3"],[-78.88111,42.92772,"Forest Ave & Richmond Ave","3"],[-78.88374,42.92777,"Forest Ave & Abbottsford Place","3"],[-78.79836,42.91862,"Genesee St & Alpine Place","24"],[-78.79604,42.9193,"Genesee St & Andrews Ave","24"],[-78.79693,42.91928,"Genesee St & Andrews Loop Static","26"],[-78.80038,42.91806,"Genesee St & Erb St","24 26"],[-78.79898,42.91855,"Genesee St & East End Ave","24 26"],[-78.78842,42.92115,"Genesee St & Pendennis Place","24 26"],[-78.79683,42.91904,"Genesee St & Olcott Place","24"],[-78.79427,42.91971,"Genesee St & Pine Ridge Road","24 26"],[-78.79163,42.92036,"Genesee St & Rowland Ave","24 26"],[-78.88981,42.93795,"Grant St & Amherst St","3"],[-78.88966,42.92591,"Grant St & Bird Ave","3"],[-78.88911,42.93005,"Grant St & Bradley St","3"],[-78.88856,42.93403,"Grant St & Buffalo State College","3"],[-78.88937,42.92773,"Grant St & Forest Ave","3"],[-78.88882,42.93236,"Grant St & Letchworth St","3"],[-78.88989,42.92402,"Grant St & Potomac Ave","3"],[-78.86921,42.94203,"Great Arrow Ave & Tapestry High School","32"],[-78.82918,42.92213,"Grider St & East Delavan Ave","13 81"],[-78.83041,42.92538,"Grider St & ECMC Main Entrance","13 81"],[-78.83042,42.92664,"Grider St & ECMC Ambulatory Center","13 81"],[-78.83043,42.92763,"Grider St & ECMC Terrace View Care","13 81"],[-78.82922,42.93148,"Grider St & Kensington Ave","13 81"],[-78.8291,42.92501,"Grider St & Litchfield Ave","13"],[-78.82905,42.92934,"Grider St & Pembroke Ave","13"],[-78.82928,42.92888,"Grider St & Mapleridge Ave","13 81"],[-78.82912,42.9189,"Grider St & Northland Ave","13 81"],[-78.8291,42.92717,"Grider St & Sussex St","13"],[-78.81352,42.96349,"Grover Cleveland Highway & Bailey Ave","44"],[-78.81101,42.96622,"Grover Cleveland Highway & Maynard Drive","44"],[-78.80902,42.96843,"Grover Cleveland Highway & Rosedale Boulevard","44"],[-78.87272,42.94784,"Hertel Ave & Camden Ave","23 110"],[-78.85901,42.94775,"Hertel Ave & Colvin Ave","23 110"],[-78.86186,42.94779,"Hertel Ave & Commonwealth Ave","11 23 110"],[-78.86811,42.94779,"Hertel Ave & Delaware Ave","23 110"],[-78.87824,42.94774,"Hertel Ave & Elmwood Ave","23 110"],[-78.86437,42.94779,"Hertel Ave & Fairchild Place","11 23 110"],[-78.88853,42.94671,"Hertel Ave & Jasper Parish Drive","23 110"],[-78.87068,42.94779,"Hertel Ave & 1000 Hertel Ave","23 110"],[-78.83192,42.94613,"Hertel Ave & Main St","23 104 110"],[-78.88246,42.94764,"Hertel Ave & Norris St","23"],[-78.88212,42.94782,"Hertel Ave & Greeley St","23 110"],[-78.85583,42.94772,"Hertel Ave & North Park Ave","23 110"],[-78.83898,42.94754,"Hertel Ave & Parker Ave","23 104 110"],[-78.84976,42.94767,"Hertel Ave & Parkside Ave","23 110"],[-78.8731,42.94772,"Hertel Ave & Rosalia St","23"],[-78.83561,42.94749,"Hertel Ave & Shoshone St","23 104 110"],[-78.84409,42.9476,"Hertel Ave & Starin Ave","23 104 110"],[-78.8531,42.94769,"Hertel Ave & Sterling Ave","23 110"],[-78.88612,42.94707,"Hertel Ave & Florian St","23"],[-78.88571,42.94728,"Hertel Ave & Tuxedo Place","23 110"],[-78.88464,42.94755,"Hertel Ave & Sunset St","23"],[-78.87546,42.94777,"Hertel Ave & Mandan St","23 110"],[-78.84181,42.94755,"Hertel Ave & Vorhees Ave","23"],[-78.84116,42.94761,"Hertel Ave & Vorhees St","23 104 110"],[-78.84686,42.94764,"Hertel Ave & Wallace Ave","23 110"],[-78.85392,42.91934,"Jefferson Ave & Northland Ave","18"],[-78.86473,42.95867,"Kenmore Ave & 1268 Kenmore Ave","5"],[-78.87555,42.95867,"Kenmore Ave & 1548 Kenmore Ave","5"],[-78.88536,42.95854,"Kenmore Ave & 1838 Kenmore Ave","5"],[-78.85595,42.95867,"Kenmore Ave & Charleston Ave","5"],[-78.8589,42.95864,"Kenmore Ave & Colvin Ave","5"],[-78.85822,42.95875,"Kenmore Ave & Colvin Boulevard","5"],[-78.86956,42.95872,"Kenmore Ave & Delaware Ave","5"],[-78.87883,42.95863,"Kenmore Ave & Elmwood Ave","5 20"],[-78.83163,42.95829,"Kenmore Ave & Englewood Ave","5"],[-78.87346,42.95868,"Kenmore Ave & Eugene Ave","5"],[-78.83633,42.95839,"Kenmore Ave & Fairfield Ave","5"],[-78.84761,42.95857,"Kenmore Ave & Fayette Ave","5"],[-78.84933,42.9586,"Kenmore Ave & Gunnell Ave","5"],[-78.85326,42.95858,"Kenmore Ave & Delaney Ave","5"],[-78.88497,42.95865,"Kenmore Ave & Melrose Ave","5"],[-78.88869,42.95858,"Kenmore Ave & Military Road","5"],[-78.86544,42.95878,"Kenmore Ave & Myron Ave","5"],[-78.82344,42.95811,"Kenmore Ave & Niagara Falls Boulevard","5 34"],[-78.83923,42.9585,"Kenmore Ave & Parker Boulevard","5"],[-78.83955,42.95839,"Kenmore Ave & Rosemary Ave","5"],[-78.86129,42.95869,"Kenmore Ave & Rowley Ave","5"],[-78.84376,42.95851,"Kenmore Ave & Starin Ave","5"],[-78.83272,42.95823,"Kenmore Ave & 396 Kenmore Ave","5"],[-78.85274,42.95868,"Kenmore Ave & South Irving Terrace","5"],[-78.82792,42.95821,"Kenmore Ave & University Ave","5"],[-78.88175,42.95862,"Kenmore Ave & Wilber Ave","5"],[-78.81943,42.95804,"Kenmore Ave & Windermere Boulevard","5 34"],[-78.81857,42.95767,"Kenmore Ave & Main St","5 8 12 13 19 34 44 47 48 49 81"],[-78.88943,42.96094,"Kenmore Extension & Military Road","5"],[-78.80882,42.93997,"Kensington Ave & 1260 Kensington Ave","32"],[-78.8211,42.93496,"Kensington Ave & Northumberland Ave","13 81"],[-78.81329,42.93814,"Kensington Ave & Bailey Ave","32"],[-78.83625,42.92886,"Kensington Ave & Burgard High School","23 110"],[-78.79691,42.94481,"Kensington Ave & Century Road","32"],[-78.81672,42.93672,"Kensington Ave & Comstock Ave","13 81"],[-78.82703,42.9325,"Kensington Ave & Deerfield Ave","13"],[-78.80346,42.94216,"Kensington Ave & Eggert Road","32"],[-78.83888,42.92772,"Kensington Ave & Fillmore Ave","110"],[-78.79947,42.94376,"Kensington Ave & Huntley Ave","32"],[-78.82665,42.93277,"Kensington Ave & Leroy Ave","13 81"],[-78.82448,42.93361,"Kensington Ave & Liberty Ave","13 81"],[-78.81867,42.93594,"Kensington Ave & Olympic Ave","13 81"],[-78.80624,42.94099,"Kensington Ave & Orleans St","32"],[-78.81124,42.93894,"Kensington Ave & Suffolk St","32"],[-78.81012,42.93946,"Kensington Ave & Suffolk St","32"],[-78.82471,42.93342,"Kensington Ave & Wyoming Ave","13"],[-78.88528,42.92028,"Lafayette Ave & Lafayette High School","3 26"],[-78.81315,42.92987,"Langfield Drive & Bailey Ave","12 19 23"],[-78.80248,42.92983,"Langfield Drive & Edison Ave","12"],[-78.7997,42.92969,"Langfield Drive & Eggert Road","12"],[-78.80985,42.9299,"Langfield Drive & Suffolk St","12 19 23"],[-78.80453,42.92988,"Langfield Drive & Sun St","12"],[-78.80656,42.9299,"Langfield Drive & Tower St","12"],[-78.83791,42.94047,"Main St & Amherst St","23"],[-78.79012,42.96379,"Main St & Amherst Central High School","47 48"],[-78.83838,42.93998,"Main St & Amherst Station","8"],[-78.8134,42.95951,"Main St & Bailey Ave","47 48"],[-78.83334,42.94446,"Main St & Bennett High School","8 19 23 110"],[-78.81482,42.95916,"Main St & Callodine Ave","8 12 13 19 44 47 48 49"],[-78.78681,42.96364,"Main St & Campus Drive","47 48"],[-78.82712,42.95023,"Main St & Custer St","8"],[-78.78975,42.96392,"Main St & Daemen College","47 48"],[-78.85743,42.92194,"Main St & East Delavan Ave","8 19 104"],[-78.85782,42.92193,"Main St & West Delavan Ave","8 101"],[-78.85625,42.92245,"Main St & Delavan/Canisius College","18"],[-78.83478,42.94315,"Main St & Depew Ave","8 19 23 104 110"],[-78.84747,42.93126,"Main St & Dewey Ave","8 19 104"],[-78.85297,42.92633,"Main St & Eastwood Place","8 19 104"],[-78.80387,42.96343,"Main St & Eggert Road","47 48"],[-78.84018,42.93799,"Main St & Fillmore Ave","8 19 23 104"],[-78.83953,42.93899,"Main St & Fillmore Ave","8"],[-78.84809,42.93108,"Main St & Florence Ave","8"],[-78.79227,42.964,"Main St & Getzville Road","47 48"],[-78.86194,42.91804,"Main St & Harvard Ave","8 101"],[-78.82453,42.95231,"Main St & Heath Ave","8 12 19"],[-78.82397,42.95302,"Main St & Englewood Ave","8 12"],[-78.83164,42.94598,"Main St & Hertel Ave","8 19 104 110"],[-78.8003,42.9646,"Main St & Ivyhurst Road","47 48"],[-78.82802,42.94914,"Main St & Highgate Ave","8 19"],[-78.85079,42.92838,"Main St & Humboldt Parkway","8 19 104"],[-78.85171,42.92753,"Main St & Humboldt Station","8 19 104"],[-78.79906,42.96437,"Main St & Ivyhurst Road","47 48"],[-78.85462,42.92482,"Main St & Jefferson Ave","8 19 104"],[-78.84365,42.9349,"Main St & Jewett Parkway","8 19 104"],[-78.84391,42.93503,"Main St & Jewett Ave","8"],[-78.81686,42.95829,"Main St & University Plaza","8 12 13 19 44 47 48 49 81"],[-78.79738,42.96434,"Main St & Koster Row","47 48"],[-78.85877,42.92098,"Main St & Lafayette Ave","8 101"],[-78.82982,42.94782,"Main St & LaSalle Station","8"],[-78.84592,42.93272,"Main St & Leroy Ave","8 19 104"],[-78.80884,42.96131,"Main St & Longleat Parkway","47 48"],[-78.85963,42.91992,"Main St & Masten Ave","8 19 104"],[-78.80737,42.96202,"Main St & Maynard Drive","47 48"],[-78.82946,42.94779,"Main St & Minnesota Ave","8 19"],[-78.83628,42.94164,"Main St & East Morris Ave","8 19 23 104 110"],[-78.83611,42.94208,"Main St & Morris Ave","8 23"],[-78.86033,42.91963,"Main St & Northland Ave","8 101"],[-78.82255,42.95429,"Main St & Niagara Falls Boulevard","8 12"],[-78.81094,42.96079,"Main St & Park Circle","47 48"],[-78.84956,42.92951,"Main St & Robie St","8 19 104"],[-78.84286,42.93561,"Main St & Rodney Ave","8 19 23 104"],[-78.84218,42.93662,"Main St & Rodney Ave","8"],[-78.82054,42.9548,"Main St & University Station","5 8 12 13 19 34 44 47 48 49 81 252"],[-78.81906,42.95735,"Main St & Kenmore Ave","8 12 13 19 34 44 47 48 49"],[-78.81444,42.95873,"Main St & Jersey Left","8 12"],[-78.81493,42.95852,"Goodyear Road & Bailey Ave","13 19 44 49 81"],[-78.82559,42.95145,"Main St & Winspear Ave","8 19"],[-78.84661,42.9325,"Main St & West Oakwood Place","8"],[-78.85584,42.92893,"Buffalo Academy of Science","23"],[-78.88999,42.95264,"Military Road & 573 Military Road","3"],[-78.88979,42.95445,"Military Road & Layer Ave","3"],[-78.81386,42.96684,"North Bailey Ave & Oxford Ave","49"],[-78.82357,42.96365,"Niagara Falls Boulevard & Cambridge Boulevard","34"],[-78.82354,42.96749,"Niagara Falls Boulevard & Chalmers Ave","34"],[-78.82337,42.96912,"Niagara Falls Boulevard & Decatur Road","34"],[-78.82364,42.96418,"Niagara Falls Boulevard & Ford Ave","34"],[-78.82386,42.96065,"Niagara Falls Boulevard & Kenilworth","34"],[-78.82375,42.95848,"Niagara Falls Boulevard & Kenmore Ave","34"],[-78.82341,42.96664,"Niagara Falls Boulevard & Oxford Ave","34"],[-78.82359,42.9659,"Niagara Falls Boulevard & Paige Ave","34"],[-78.82362,42.96086,"Niagara Falls Boulevard & Princeton Ave","34"],[-78.79335,42.92052,"Pine Ridge Heritage Boulevard & Genesee St","26"],[-78.88104,42.9261,"Richmond Ave & Bird Ave","3"],[-78.88128,42.92425,"Richmond Ave & Potomac Ave","3"],[-78.88148,42.92231,"Richmond Ave & West Delavan Ave","3"],[-78.87798,42.93213,"Rockwell Road & Buffalo State College","32"],[-78.88996,42.95653,"Skillen St & Military Road","3 23"],[-78.84371,42.95836,"Starin Ave & Kenmore Ave","104"],[-78.84162,42.95603,"PS 131","23"],[-78.8437,42.95578,"Starin Ave & St. Lawrence Ave","104"],[-78.84376,42.95426,"Starin Ave & Taunton Place","104"],[-78.81041,42.93155,"Suffolk St & Olmstead High School","12 19 23"],[-78.81792,42.94899,"Winspear Ave & 260 Winspear Ave","12"],[-78.81725,42.94912,"Winspear Ave & 261 Winspear Ave","12"],[-78.81302,42.94894,"Winspear Ave & Bailey Ave","12"],[-78.80371,42.94884,"Winspear Ave & Eggert Road","12"],[-78.82522,42.95124,"Winspear Ave & Main St","12"],[-78.80625,42.94891,"Winspear Ave & Orleans St","12"],[-78.82161,42.94924,"Winspear Ave & Parkridge Ave","12"],[-78.8104,42.94893,"Winspear Ave & Suffolk St","12"],[-78.88366,42.94042,"Amherst St & Wegmans Driveway","32"],[-78.84417,42.92189,"Delavan Ave & Humboldt Parkway","26"]];
+const METRO = [[-78.8202, 42.95441, "University"], [-78.83015, 42.94741, "LaSalle"], [-78.8385, 42.93983, "Amherst Street"], [-78.85172, 42.92753, "Humboldt–Hospital"], [-78.85701, 42.92245, "Delavan/Canisius College"]];
+const STAMPEDE = [[-78.81924, 42.95405, "Main Circle"], [-78.81588, 42.95676, "Goodyear Hall"], [-78.82143, 42.95054, "Parker Lot"], [-78.81701, 42.95765, "Main/Bailey Lot"], [-78.81111, 42.96632, "Maynard Drive"]];
+
+const TRANSIT = {
+  metro: {label: 'Metro Rail', short: 'Metro', color: '#ffffff', letter: 'M', ink: '#000', from: 12.5},
+  stampede: {label: 'UB Stampede', short: 'Stampede', color: '#3d8bff', letter: 'S', ink: '#fff', from: 14},
+  bus: {label: 'Bus', short: 'Bus', color: '#c9b6ff', letter: '', ink: '#000', from: 15}};
+const showing = {metro: true, stampede: true, bus: true};
+
+function addTransit() {
+  const points = (list, kind) => ({type: 'FeatureCollection', features: list.map(([lon, lat, name, routes = '']) =>
+    ({type: 'Feature', geometry: {type: 'Point', coordinates: [lon, lat]}, properties: {name, routes, kind}}))});
+  const sets = {metro: METRO, stampede: STAMPEDE, bus: BUS};
+  for (const kind of ['bus', 'stampede', 'metro']) {                    // Metro last, so it sits on top
+    const t = TRANSIT[kind], big = kind === 'bus' ? byZoom(15, 3, 17, 6, 20, 14) : byZoom(12.5, 6, 16, 10, 20, 20);
+    map.addSource(kind, {type: 'geojson', data: points(sets[kind], kind)});
+    map.addLayer({id: kind, type: 'circle', source: kind, minzoom: t.from, paint: {'circle-color': t.color, 'circle-radius': big, 'circle-stroke-color': '#000', 'circle-stroke-width': 2}});
+    if (t.letter) map.addLayer({id: kind + '-letter', type: 'symbol', source: kind, minzoom: t.from, layout: {'text-field': t.letter, 'text-font': ['Noto Sans Bold'],
+      'text-size': byZoom(12.5, 8, 16, 12, 20, 22), 'text-allow-overlap': true, 'text-ignore-placement': true}, paint: {'text-color': t.ink}});
+    if (kind !== 'bus') map.addLayer({id: kind + '-name', type: 'symbol', source: kind, minzoom: kind === 'metro' ? 14 : 16, layout: {'text-field': ['get', 'name'],
+      'text-font': ['Noto Sans Bold'], 'text-size': 13, 'text-offset': [0, 1.5], 'text-anchor': 'top', 'text-optional': true}, paint: {'text-color': '#fff', 'text-halo-color': '#000', 'text-halo-width': 2}});
+  }
+}
+
+function toggleTransit(kind) {
+  showing[kind] = !showing[kind];
+  for (const id of [kind, kind + '-letter', kind + '-name']) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', showing[kind] ? 'visible' : 'none');
+  drawKey(Object.values(want).filter(Boolean).length);
+}
+
+function showStop(kind, p) {
+  closeCard(); outline(null);
+  const card = $('card'), routes = String(p.routes || '').split(' ').filter(Boolean);
+  const what = {metro: 'Metro Rail station. Trains run along Main Street to downtown.', stampede: 'UB shuttle stop between South and North Campus.',
+    bus: routes.length ? `${routes.length === 1 ? 'Route' : 'Routes'} ${routes.join(', ')}` : 'Bus stop'}[kind];
+  card.innerHTML = `<button class="x" aria-label="Close">×</button><div class="pop"><h2>${safe(p.name)}</h2>
+    <p><span class="tag" style="background:${TRANSIT[kind].color};color:${TRANSIT[kind].ink}">${TRANSIT[kind].label}</span></p><p>${safe(what)}</p></div>`;
+  card.querySelector('.x').onclick = closeCard;
+  card.hidden = false;
+}
+
+/* ---------------------------------------------------------------------
+   STEP 9. THE OPENING: FILL IN THE NAME, THEN DIVE IN
+   The fill is real progress, not a fake timer. "steps" is how many answers
+   we're waiting for, and "done" is how many have arrived.
+--------------------------------------------------------------------- */
+let steps = 8, done = 0, drawn = 0;
+function step() { done++; }
+$('name').innerHTML = [...'Rent it!'].map(l => `<span data-l="${l}">${l}</span>`).join('');
+const letters = [...$('name').children].filter(s => s.dataset.l !== ' ');
+
+function fillName(finished) {
+  const tick = () => {
+    const target = Math.min(done / steps, 1);
+    drawn += Math.min((target - drawn) * .07 + .0006, .02);          // ease toward the target so it never jumps
+    if (done < steps) drawn = Math.min(drawn, .97);
+    letters.forEach((l, i) => {
+      const fill = Math.max(0, Math.min(1, drawn * letters.length - i));
+      l.style.setProperty('--fill', fill); if (fill === 1) l.classList.add('full');
+    });
+    drawn >= 1 ? finished() : requestAnimationFrame(tick);
+  };
+  tick();
+}
+
+function diveIn() {
+  entered = true;
+  $('intro').classList.add('gone'); setTimeout(() => $('intro').remove(), 1700);
+  const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+  if (houses.get(location.hash.split('=')[1])) return showPanel();     // someone shared a link to one house
+  map.flyTo({center: [-78.8246, 42.9487], zoom: innerWidth > 700 ? 16.4 : 16, duration: calm ? 0 : 3400, curve: 1.3});
+  showPanel();
+}
+
+(async function start() {
+  Promise.race([document.fonts.load('900 100px Overpass', 'Rent it!'), new Promise(ok => setTimeout(ok, 1200))]).catch(() => {}).then(() => $('name').classList.add('show'));
+  const full = new Promise(fillName);
+  try {
+    if (!window.maplibregl) throw new Error('The map library didn’t load');
+    await Promise.all([
+      loadHouses(),
+      loadOutlines(-78.8782, 42.9250, -78.7989, 42.9588).catch(() => { outlines = []; }).finally(step),   // without outlines, every house is a dot
+      drawMap().then(step)]);
+    matchOutlines();
+    addHouses();
+    $('streets').innerHTML = [...new Set([...houses.values()].map(h => title(h.street)))].sort().map(s => `<option value="${safe(s)}">`).join('');
+    await Promise.race([new Promise(ok => map.once('idle', ok)), new Promise(ok => setTimeout(ok, 6000))]);
+    step();
+    await full;
+    const name = $('name'); name.disabled = false; name.classList.add('ready'); name.setAttribute('aria-label', 'Rent it! Open the map'); name.onclick = diveIn; name.focus({preventScroll: true});
+    $('hint').textContent = 'Click the name'; $('hint').classList.add('show');
+  } catch (problem) {
+    $('hint').style.height = 'auto'; $('hint').classList.add('show');
+    $('hint').textContent = 'Couldn’t load the map. If this is a preview, download the file and open it in your browser. Details: ' + problem.message;
+  }
+})();
+</script>
+</body>
+</html>
