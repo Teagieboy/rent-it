@@ -72,7 +72,8 @@ North Campus and most of Main Street between the campuses are in the Town of Amh
 1. DONE (Dec 2026): load was ~45 s; now a nightly snapshot, ~3.5 s in testing. Needs Pages source set to "GitHub Actions".
 2. DONE (Dec 2026): results list in the filter box (STEP 13): matches sorted by walk time, 50 at a time,
    hover lights the house, click opens its card, "Zoom to results" fits them all.
-3. With no filters, ~6,000 houses are green, so the map doesn't help choose. "places for rent match" implies availability.
+3. DONE (Dec 2026): wording is "Rental" / "Maybe a rental" / "Not a rental: owner's home", counter says "rentals match".
+   "Maybe" (1,491 houses) is now dim green #1f5c3f so the 4,684 registered rentals stand out. No nudge text (Teague's call).
 4. No orientation: label South Campus; house numbers aren't visible at the opening zoom (16.4 < number minzoom 16.7).
 5. Violation dates: "Closed <date>" shows the citation date, not the close date. Summarize per inspection
    ("14 problems found Jun 2025, all closed").
