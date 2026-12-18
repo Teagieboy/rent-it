@@ -44,6 +44,24 @@ keep commits small with clear messages, and say what to check after each change.
 - Colors: Night #050505, Chalk #F5F5F4, For-rent green #3DDC84, Deep green #0F8A4F (on light backgrounds).
 - The loading screen fills the logo from the bottom up as data loads; clicking it enters the map.
 
+## Coverage plan (map area)
+The map currently ends at the Buffalo city line because it only uses City of Buffalo open data
+(bounding box -78.8782, 42.9250 to -78.7989, 42.9588). South Campus sits on the Buffalo–Amherst line;
+North Campus and most of Main Street between the campuses are in the Town of Amherst.
+1. Tighten Buffalo first: trim the area to neighborhoods students actually rent in (walking, Metro or
+   Stampede reach of South Campus). Faster load, feels built for UB. Pairs well with to-do #1 (snapshot).
+2. Phase 2, Amherst near South Campus and along the Stampede route:
+   - Parcels: Erie County Office of GIS gives tax parcel data free (request form at erie.gov/gis, parcel data).
+     Gives address, owner, property class. FEMA outlines already cover Amherst.
+   - Amherst has a rental registry (Town Code, L.L. 8-2019: certificate after inspection), but the list
+     isn't published as open data, and code violations aren't published at all.
+   - Until we have those, label Amherst houses clearly ("Amherst: town doesn't publish violation records").
+     Never let missing data look like a clean record.
+3. Teague may request Amherst's rental registry and violation records under NY's Freedom of Information Law (FOIL).
+   If they arrive, give Amherst houses the same report card as Buffalo.
+4. North Campus is a separate question: students there mostly rent in large apartment complexes, not houses.
+   Decide later whether a house-by-house map fits.
+
 ## To do, in order (from a walkthrough of the live site, Dec 2026)
 1. Load is far too slow (~45 s; the violations group-by alone ~17 s). Precompute a data snapshot (JSON)
    with a nightly GitHub Action and load that instead of hitting the city API from every visitor.
