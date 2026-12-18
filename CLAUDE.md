@@ -13,7 +13,7 @@ keep commits small with clear messages, and say what to check after each change.
   (black ground, white roads, bold street names). Font: Overpass (Google Fonts).
 - The code is split into numbered STEP comments (1 ask, 2 load houses, 3 match outlines,
   4 draw map, 5 full record, 6 owner view, 7 search, 8 links (#h= #o= #c= #how),
-  9 opening screen, 10 filters, 11 corrections, 12 transit).
+  9 opening screen, 10 filters, 11 corrections, 12 transit, 13 results list).
 
 ## Data (all public)
 - Loading: a nightly GitHub Action (`.github/workflows/snapshot.yml`) runs `scripts/make-snapshot.mjs`, which asks
@@ -70,8 +70,8 @@ North Campus and most of Main Street between the campuses are in the Town of Amh
 
 ## To do, in order (from a walkthrough of the live site, Dec 2026)
 1. DONE (Dec 2026): load was ~45 s; now a nightly snapshot, ~3.5 s in testing. Needs Pages source set to "GitHub Actions".
-2. No results list: after filtering, matches are hard to find. Add a list sorted by walk time,
-   linked to the map (hover/click highlights), and zoom to results.
+2. DONE (Dec 2026): results list in the filter box (STEP 13): matches sorted by walk time, 50 at a time,
+   hover lights the house, click opens its card, "Zoom to results" fits them all.
 3. With no filters, ~6,000 houses are green, so the map doesn't help choose. "places for rent match" implies availability.
 4. No orientation: label South Campus; house numbers aren't visible at the opening zoom (16.4 < number minzoom 16.7).
 5. Violation dates: "Closed <date>" shows the citation date, not the close date. Summarize per inspection
