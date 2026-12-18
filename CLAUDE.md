@@ -1,0 +1,62 @@
+# Rent it!
+
+A map of rentals around UB South Campus (Buffalo, NY) for students. Click a house to see bedrooms,
+walk time to campus, whether it's a registered rental, code violations and who owns it.
+Live at https://teagieboy.github.io/rent-it/ (GitHub Pages, deploys from `main`).
+
+The owner, Teague, is new to coding and learning as he goes. Explain changes in plain words,
+keep commits small with clear messages, and say what to check after each change.
+
+## How it's built
+- One file: `index.html` (HTML, CSS and JS together). No build step, no framework.
+- Map: MapLibre GL 4.7.1 (jsdelivr) on OpenFreeMap vector tiles, custom dark style
+  (black ground, white roads, bold street names). Font: Overpass (Google Fonts).
+- The code is split into numbered STEP comments (1 ask, 2 load houses, 3 match outlines,
+  4 draw map, 5 full record, 6 owner view, 7 search, 8 links (#h= #o= #c= #how),
+  9 opening screen, 10 filters, 11 corrections, 12 transit).
+
+## Data (all public, fetched live in the browser today)
+- City of Buffalo open data, `https://data.buffalony.gov/resource/<id>.json`, joined by SBL (parcel ID):
+  - `4t8s-9yih` 2026 Assessment Roll: address, lat/long, front/depth, `of_beds`, owner1, mail3, property class, year built
+  - `ivrf-k9vm` Code Violations: status ACTIVE/COMPLIED, description, date, comments
+  - `hpqg-ihzt` Rental Registry: registration expiry
+- FEMA USA Structures (ArcGIS FeatureServer) for building outlines, paged 2,000 at a time.
+- Transit: NFTA GTFS (bus stops + routes per stop), UB Stampede route/stops from OpenStreetMap, 5 Metro stations.
+  Baked into the file as arrays (BUS / METRO / STAMPEDE).
+- Homes = property classes 210–283, 411, 414–418, 480–483.
+- Tiers: `rent` (in the rental registry), `maybe`, `home` (owner lives there: mailing address = the property,
+  not a company, not registered).
+- Walk time = straight-line distance to the South Campus edge × 1.3 ÷ 80 m/min.
+- Known gaps: two-family houses list total bedrooms for both units; some bedroom counts are wrong;
+  108 Merrimac is filed under 110 Merrimac (search has a fallback for this).
+
+## Rules we've decided
+- Don't scrape Zillow, Realtor.com or other listing sites. Bedrooms come from the city, fixed by user corrections.
+  Rent will come from a survey Teague is collecting from students.
+- Privacy: show owner names only for registered rentals or companies. Owner-occupied homes stay anonymous.
+- Corrections currently live in the visitor's browser (localStorage `rent-it-corrections`). A shared database is next.
+- Commits use the GitHub noreply email (already set in this repo's git config). Never commit secrets.
+- Keep the copy short. Users don't want to read.
+
+## Brand
+- Logo: "rent it" under a roofline, green "!" as the chimney. Files: `logo.svg` (dark), `logo-light.svg`,
+  `icon.svg`, `favicon.svg`, `favicon-32.png`, `apple-touch-icon.png`. Letters are outlined, no font needed.
+- Colors: Night #050505, Chalk #F5F5F4, For-rent green #3DDC84, Deep green #0F8A4F (on light backgrounds).
+- The loading screen fills the logo from the bottom up as data loads; clicking it enters the map.
+
+## To do, in order (from a walkthrough of the live site, Dec 2026)
+1. Load is far too slow (~45 s; the violations group-by alone ~17 s). Precompute a data snapshot (JSON)
+   with a nightly GitHub Action and load that instead of hitting the city API from every visitor.
+2. No results list: after filtering, matches are hard to find. Add a list sorted by walk time,
+   linked to the map (hover/click highlights), and zoom to results.
+3. With no filters, ~6,000 houses are green, so the map doesn't help choose. "places for rent match" implies availability.
+4. No orientation: label South Campus; house numbers aren't visible at the opening zoom (16.4 < number minzoom 16.7).
+5. Violation dates: "Closed <date>" shows the citation date, not the close date. Summarize per inspection
+   ("14 problems found Jun 2025, all closed").
+6. Owner view zooms out to the whole city and the houses vanish. Add pins or halos.
+7. Big apartment buildings show "Bedrooms unknown"; show unit counts instead.
+8. "No active safety violations" still passes houses with many non-safety violations; add "No active violations".
+9. Search zooms in too far (18) and the card covers the neighbors.
+10. Small: map attribution floats mid-screen; "Doesn't match" and "owner's home" colors look the same;
+    bus stops hard to see; on phones the key takes a quarter of the screen and hides the zoom buttons.
+Ideas to stand out later: landlord report card, group/roommate mode, walk-time zones, "public records, not ads".
