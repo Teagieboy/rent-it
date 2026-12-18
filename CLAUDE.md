@@ -78,3 +78,18 @@ North Campus and most of Main Street between the campuses are in the Town of Amh
 10. Small: map attribution floats mid-screen; "Doesn't match" and "owner's home" colors look the same;
     bus stops hard to see; on phones the key takes a quarter of the screen and hides the zoom buttons.
 Ideas to stand out later: landlord report card, group/roommate mode, walk-time zones, "public records, not ads".
+
+## Coverage plan (decided Dec 2026)
+The map uses City of Buffalo data only, so it stops at the city line. South Campus sits on that line;
+North Campus and most of Main St between the campuses are in the Town of Amherst.
+1. Tighten the Buffalo area to neighborhoods within walking, Metro or Stampede reach of South Campus
+   (faster load, feels built for UB). Do this alongside fix #1.
+2. Phase 2: add Amherst near South Campus and along the Stampede route.
+   - Property records: Erie County GIS parcel data (free; request form at https://www3.erie.gov/gis/form/parcel-data).
+     Has addresses, owners and property class for Amherst. FEMA outlines already cover Amherst.
+   - Rental registry and code violations: Amherst requires rental registration and inspection, but doesn't
+     publish the list. Teague is requesting them under NY's Freedom of Information Law (FOIL) from the
+     Town of Amherst Building Department.
+   - Until those arrive, label Amherst houses clearly (e.g. "Amherst: town doesn't publish violation records")
+     so they never look cleaner than Buffalo houses just because data is missing.
+3. North Campus is a separate question later: students there mostly rent in big apartment complexes, not houses.
