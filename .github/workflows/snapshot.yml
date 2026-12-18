@@ -1,0 +1,51 @@
+# Publishes the site to GitHub Pages with a fresh data snapshot.
+# Runs every night, after every change to main, and by hand:
+# GitHub > Actions > Publish site with fresh data > Run workflow.
+#
+# The snapshot (data/snapshot.json) is made here and published with the site.
+# It is never committed, so the repo doesn't grow by megabytes every night.
+# If the city or FEMA is down, the job fails and yesterday's site stays up.
+#
+# One-time setup: GitHub > Settings > Pages > Source: "GitHub Actions".
+name: Publish site with fresh data
+
+on:
+  schedule:
+    - cron: '17 8 * * *'      # 8:17 UTC = 3:17 am in Buffalo (winter)
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write                # lets the job publish to GitHub Pages
+  id-token: write
+
+concurrency:                  # never run two at once
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Ask the city and FEMA for fresh data
+        run: node scripts/make-snapshot.mjs
+      - name: Gather the files the site needs
+        run: |
+          mkdir site
+          cp index.html *.svg *.png site/
+          cp -r data site/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4

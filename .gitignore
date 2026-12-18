@@ -4,3 +4,5 @@ Thumbs.db
 desktop.ini
 # Secrets, if we ever add a database
 .env
+# The nightly data snapshot is made by GitHub, not committed
+data/
