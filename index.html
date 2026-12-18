@@ -26,7 +26,8 @@
     Step 9  the opening: fill in the name, then dive in
     Step 10 the filter: bedrooms, walk to campus, safety
     Step 11 corrections from people who know the house
-    Step 12 bus, Metro and Stampede stops                    <- new
+    Step 12 bus, Metro and Stampede stops
+    Step 13 the results list: matching places, closest first
 ====================================================================== -->
 <style>
 :root{color-scheme:dark;--ink:#f4f5f7;--soft:#a4abb8;--box:#101114f2;--line:#2c2f36;
@@ -85,6 +86,18 @@ a{color:#9cc8ff}.soft{color:var(--soft)}
 #fbody label{display:flex;align-items:center;gap:10px;min-height:36px;cursor:pointer}#fbody input[type=checkbox]{width:18px;height:18px;accent-color:#39d98a}
 #fcount{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
 #fcount b{font-size:16px}#clear{min-height:36px;padding:2px 14px 0;border:1px solid var(--line);border-radius:18px;background:none;cursor:pointer}
+/* the results list, under the filters */
+#rtools{display:flex;gap:6px;margin-top:10px}
+#rtools button,#rmore{flex:1;min-height:38px;padding:2px 12px 0;border:1px solid var(--line);border-radius:19px;background:#1b1d22;cursor:pointer;font-weight:600}
+#rtools button:hover,#rmore:hover{border-color:#5b5f69}#rtools button:disabled{opacity:.4;cursor:default}
+#rlist{list-style:none;margin:10px 0 0;padding:0}
+#rlist button{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:6px 8px 4px;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;cursor:pointer}
+#rlist button:hover,#rlist button:focus-visible{background:#ffffff14}
+#rlist i{width:12px;height:12px;border-radius:3px;flex:none}
+#rlist span{flex:1;min-width:0}#rlist b{display:block;font-size:15px}#rlist small{color:var(--soft);font-size:13px}
+#rlist em{font-style:normal;font-size:12px;font-weight:700;color:#ff5a50;white-space:nowrap}
+#rlist .walk{flex:none;font-weight:700;white-space:nowrap}
+#rmore{width:100%;margin-top:10px}
 /* the summary card, under the logo */
 #card{position:absolute;top:104px;left:16px;width:min(340px,calc(100% - 32px));background:var(--box);border:1px solid var(--line);border-radius:16px;padding:16px 18px;z-index:4;box-shadow:0 10px 40px #000;font-size:15px;line-height:1.4;max-height:calc(100% - 370px);min-height:200px;overflow:auto}
 #card[hidden]{display:none}#card .x{float:right;width:40px;height:40px;margin:-8px -8px 0 0;border:0;border-radius:50%;background:#2b2e35;font-size:22px;cursor:pointer}
@@ -153,6 +166,9 @@ a{color:#9cc8ff}.soft{color:var(--soft)}
     <label><input type="checkbox" id="safe"> No active safety violations</label>
     <label><input type="checkbox" id="reg"> Registered rentals only</label>
     <div id="fcount" role="status"><b id="fnum"></b><button id="clear">Clear</button></div>
+    <div id="rtools"><button id="rshow" aria-expanded="false" aria-controls="rlist">Show list</button><button id="rzoom">Zoom to results</button></div>
+    <ol id="rlist" aria-label="Matching places, closest to campus first" hidden></ol>
+    <button id="rmore" hidden>Show more</button>
   </div>
 </section>
 <aside id="card" aria-label="Summary" hidden></aside>
@@ -804,6 +820,7 @@ function applyFilters() {
   $('fsum').textContent = on ? `${on} on · ${count.toLocaleString()} match` : '';
   $('clear').hidden = !on;
   drawKey(on);
+  showResults(true);
 }
 
 function drawKey(on) {
@@ -838,8 +855,55 @@ function setUpFilters() {
   };
   $('ftop').onclick = () => { const shut = $('filters').classList.toggle('shut'); $('ftop').setAttribute('aria-expanded', !shut); };
   if (innerWidth <= 700) { $('filters').classList.add('shut'); $('ftop').setAttribute('aria-expanded', false); }
+  setUpResults();
   $('logo').onclick = () => { closeCard(); closePanel(); map.flyTo({center: [-78.8246, 42.9487], zoom: innerWidth > 700 ? 16.4 : 16, duration: 1600}); };
   applyFilters();
+}
+
+/* ---------------------------------------------------------------------
+   STEP 13. THE RESULTS LIST
+   Every place that matches the filters, closest to campus first. Hover a
+   row to light the house up on the map; click it to go there.
+--------------------------------------------------------------------- */
+const PAGE = 50;                                      // rows at a time; with no filters ~11,000 match
+let listOpen = false, listed = PAGE;
+
+const matching = () => [...houses.values()].filter(fits).sort((a, b) => a.walk - b.walk || a.street.localeCompare(b.street) || a.number - b.number);
+
+// fresh = the filters changed, so start again from the top
+function showResults(fresh) {
+  if (fresh) listed = PAGE;
+  const all = matching();
+  $('rzoom').disabled = !all.length;
+  $('rshow').textContent = listOpen ? 'Hide list' : 'Show list';
+  $('rshow').setAttribute('aria-expanded', listOpen);
+  $('rlist').hidden = !listOpen;
+  $('rmore').hidden = !listOpen || listed >= all.length;
+  if (!listOpen) return;
+  $('rlist').innerHTML = all.slice(0, listed).map(h => `<li><button data-id="${safe(h.sbl)}">
+      <i style="background:${h.tier === 'rent' ? FOR : MAYBE}"></i>
+      <span><b>${safe(nameOf(h))}</b><small>${h.beds ? h.beds + ' bedrooms' : 'Bedrooms unknown'} · ${h.tier === 'rent' ? 'Registered rental' : 'Probably for rent'}</small></span>
+      ${h.safety ? '<em>Safety issue</em>' : ''}<span class="walk">${h.walk} min</span></button></li>`).join('');
+  $('rmore').textContent = `Show more (${Math.min(PAGE, all.length - listed).toLocaleString()} of ${(all.length - listed).toLocaleString()} left)`;
+  $('rlist').querySelectorAll('button').forEach(b => {
+    const h = houses.get(b.dataset.id);
+    b.onmouseenter = () => mark(h, {over: true});
+    b.onmouseleave = () => mark(h, {over: false});
+    b.onclick = () => {
+      mark(h, {over: false});
+      if (innerWidth <= 700) { $('filters').classList.add('shut'); $('ftop').setAttribute('aria-expanded', false); }   // on phones, get the list out of the way
+      showPopup(h); flyTo(h);
+    };
+  });
+}
+
+function setUpResults() {
+  $('rshow').onclick = () => {
+    listOpen = !listOpen; showResults(true);
+    if (listOpen) $('filters').scrollTo({top: $('fcount').offsetTop - 8, behavior: 'smooth'});   // bring the list into view
+  };
+  $('rmore').onclick = () => { listed += PAGE; showResults(false); };
+  $('rzoom').onclick = () => { closeCard(); frame(matching()); };
 }
 
 /* ---------------------------------------------------------------------
