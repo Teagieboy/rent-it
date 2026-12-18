@@ -205,9 +205,13 @@ async function ask(dataset, question, why) {
   const response = await fetch(url);
   if (!response.ok) throw new Error('The city site answered with error ' + response.status);
   const rows = await response.json();
+  logAnswer(why, url, rows);
+  return rows;
+}
+// Write each question and its answer in "How it works", so anyone can check our work
+function logAnswer(why, url, rows) {
   $('log').insertAdjacentHTML('beforeend', `<li>${safe(why)} <b>${rows.length.toLocaleString()} ${rows.length === 1 ? 'row' : 'rows'} came back.</b>
     <code><a href="${safe(url)}" target="_blank" rel="noopener">${safe(decodeURIComponent(url.replace(/\+/g, ' ')))}</a></code></li>`);
-  return rows;
 }
 
 /* Small helpers */
@@ -249,7 +253,10 @@ const LABELS = {safety: 'Active safety violation', living: 'Active living condit
 const houses = new Map();          // main SBL -> house
 const houseOf = new Map();         // any SBL, including condo units -> house
 
-async function loadHouses() {
+// Ask the city live. Only used when the nightly snapshot is missing,
+// for example when you open index.html straight from your computer.
+// The same questions are in scripts/make-snapshot.mjs: change both together.
+async function askCity() {
   const here = `neighborhood in(${list(AREAS)})`;
   const homes = here + " AND (property_class_code between '210' and '283' OR property_class_code in('411','414','415','416','418','480','481','482','483'))";
   const company = COMPANY.map(w => `upper(owner1) like '% ${w}%'`).join(' OR ');
@@ -259,6 +266,11 @@ async function loadHouses() {
     ask(VIOLATIONS, {$select: 'sbl,description,count(*) as n,max(date) as last', $where: here + " AND status='ACTIVE'", $group: 'sbl,description', $limit: 50000}, 'Got the active violations at each one.').finally(step),
     ask(VIOLATIONS, {$select: 'sbl,count(*) as n', $where: here + " AND (status!='ACTIVE' OR status is null)", $group: 'sbl', $limit: 50000}, 'Counted the closed ones.').finally(step),
     ask(RENTALS, {$select: 'sbl,max(expdttm) as expires', $where: here, $group: 'sbl', $limit: 50000}, 'Got the registered rentals.').finally(step)]);
+  return {properties, ownHomes, active, closed, rentals};
+}
+
+// Turn the city's answers into houses
+function useCity({properties, ownHomes, active, closed, rentals}) {
   // One address, one house. A condo building has a separate parcel for every unit.
   const address = new Map();
   for (const p of properties) {
@@ -294,6 +306,33 @@ async function loadHouses() {
     h.kind = h.problems[0].level;                      // the worst one decides the color
   }
   for (const h of houses.values()) applyFix(h);
+}
+
+/* THE NIGHTLY SNAPSHOT. Every night GitHub asks the city and FEMA the same
+   questions and saves the answers in data/snapshot.json (see
+   scripts/make-snapshot.mjs). One file loads in a few seconds instead of
+   making every visitor wait ~45 seconds for the city. */
+// The snapshot stores each corner as a small step from the one before, in
+// millionths of a degree. Add the steps back up to get [longitude, latitude].
+function unpack(steps) {
+  const ring = [];
+  for (let i = 0, x = 0, y = 0; i < steps.length; i += 2) { x += steps[i]; y += steps[i + 1]; ring.push([x / 1e6, y / 1e6]); }
+  return ring;
+}
+async function loadSnapshot() {
+  try {
+    const response = await fetch('data/snapshot.json');
+    if (!response.ok) return null;
+    const snap = await response.json();
+    const made = new Date(snap.made).toLocaleString('en-US', {dateStyle: 'medium', timeStyle: 'short'});
+    $('log').insertAdjacentHTML('beforeend', `<li>Loaded the nightly copy of the city’s records, made ${safe(made)}. It holds the answers to these questions:</li>`);
+    for (const {why, url, rows} of Object.values(snap.city)) logAnswer(why, url, rows);
+    const city = {};
+    for (const name in snap.city) city[name] = snap.city[name].rows;
+    return {city, outlines: snap.outlines.map(rings => ({rings: rings.map(unpack)}))};
+  } catch {
+    return null;                     // no snapshot, or a broken one: ask the city live instead
+  }
 }
 
 /* ---------------------------------------------------------------------
@@ -941,8 +980,12 @@ function diveIn() {
   try {
     if (!window.maplibregl) throw new Error('The map library didn’t load');
     await Promise.all([
-      loadHouses(),
-      loadOutlines(-78.8782, 42.9250, -78.7989, 42.9588).catch(() => { outlines = []; }).finally(step),   // without outlines, every house is a dot
+      loadSnapshot().then(async snap => {
+        if (snap) { done += 6; useCity(snap.city); outlines = snap.outlines; return; }   // the fast way
+        await Promise.all([                                                            // the slow way: ask the city and FEMA live
+          askCity().then(useCity),
+          loadOutlines(-78.8782, 42.9250, -78.7989, 42.9588).catch(() => { outlines = []; }).finally(step)]);   // without outlines, every house is a dot
+      }),
       drawMap().then(step)]);
     matchOutlines();
     addHouses();
