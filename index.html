@@ -1027,7 +1027,7 @@ function setUpResults() {
    to Teague's Google Sheet (scripts/corrections-sheet.gs) to be checked.
    Copies wait in an outbox until they're sent, so bad signal loses nothing.
 --------------------------------------------------------------------- */
-const SHEET = '';               // the Google Sheet's Web app URL (ends in /exec); empty = keep corrections in this browser only
+const SHEET = 'https://script.google.com/macros/s/AKfycbxG_tyjGy9o_pByXOCukv_4pX56Jp8sXxHfwVtlEmtAnDJwFjnohGS5xLFCE2wK-tEL0Q/exec';               // the Google Sheet's Web app URL (ends in /exec); empty = keep corrections in this browser only
 const KEEP = 'rent-it-corrections', OUTBOX = 'rent-it-outbox';
 let fixes = {};
 try { fixes = JSON.parse(localStorage.getItem(KEEP)) || {}; } catch { fixes = {}; }
