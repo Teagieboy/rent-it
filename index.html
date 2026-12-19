@@ -150,7 +150,7 @@ details.insp .v{padding-left:12px}
 .src{padding-left:20px;margin:6px 0}.src li{margin-bottom:6px}details{margin-top:20px;color:var(--soft);font-size:14px}summary{cursor:pointer;min-height:36px}
 #log{padding-left:22px}#log li{margin-bottom:14px}#log code{display:block;font-size:13px;overflow-wrap:anywhere}
 @media(max-width:700px){#logo{top:12px;left:12px;padding:6px 9px 4px}#logo img{width:92px}#form{width:calc(100% - 136px);right:12px;top:12px}#filters{top:90px;right:12px;left:12px;width:auto;max-height:calc(100% - 250px)}
-  #card{top:auto;left:0;bottom:0;width:100%;max-height:60%;border-radius:18px 18px 0 0;z-index:6}#panel{top:auto;left:0;bottom:0;width:100%;height:66%;border-radius:18px 18px 0 0}.busy #key{display:none}
+  #card{top:auto;left:0;bottom:0;width:100%;max-height:60%;border-radius:18px 18px 0 0;z-index:6}#panel{top:auto;left:0;bottom:0;width:100%;height:66%;border-radius:18px 18px 0 0}.busy #key,.busy #filters{display:none}.owner #panel{height:50%}
   #key{left:16px;right:16px;width:auto;display:flex;flex-wrap:wrap}#key button{width:50%;font-size:13px}#key .mode{width:100%}#key .mode button{width:auto}}
 @media(prefers-reduced-motion:reduce){*,*::after{animation:none!important}#intro.gone #name{transform:none}}
 </style>
@@ -598,6 +598,8 @@ function addHouses() {
   map.on('click', e => {
     const stop = map.queryRenderedFeatures([[e.point.x - 8, e.point.y - 8], [e.point.x + 8, e.point.y + 8]], {layers: ['metro', 'stampede', 'bus']})[0];
     if (stop) return showStop(stop.layer.id, stop.properties);
+    const pin = map.getLayer('pins') && map.queryRenderedFeatures([[e.point.x - 10, e.point.y - 10], [e.point.x + 10, e.point.y + 10]], {layers: ['pins']})[0];
+    if (pin && map.getZoom() < 16.3) { const x = houses.get(pin.properties.sbl); flyTo(x); outline(x); return; }
     const far = f => { const h = houses.get(f.properties.sbl), p = map.project(spot(h)); return (p.x - e.point.x) ** 2 + (p.y - e.point.y) ** 2; };
     const hit = at(e.point, 0)[0] || at(e.point, 9).sort((a, b) => far(a) - far(b))[0];
     if (hit) showPopup(houses.get(hit.properties.sbl));
@@ -612,6 +614,7 @@ function addHouses() {
   });
 
   addCampus();
+  addPins();
   addTransit();
   setUpFilters();
 }
@@ -638,12 +641,16 @@ function outline(h) { if (picked) mark(picked, {picked: false}); picked = h; if 
 let spotlit = null;
 function spotlight(sbls) {
   spotlit = sbls;
+  showPins(sbls ? sbls.map(id => houses.get(id)).filter(Boolean) : []);
   const look = sbls ? ['case', ['in', ['get', 'sbl'], ['literal', sbls]], 1, .15] : 1;
   map.setPaintProperty('houses', 'fill-opacity', look); map.setPaintProperty('dots', 'circle-opacity', look); map.setPaintProperty('numbers', 'text-opacity', look);
 }
 // Leave space for the side panel when moving the map
-const room = () => $('panel').hidden ? {top: 90, bottom: 70, left: innerWidth <= 700 ? 40 : 320, right: innerWidth <= 700 ? 40 : 420}
-  : innerWidth > 700 ? {top: 90, bottom: 60, left: 470, right: 420} : {top: 80, left: 30, right: 30, bottom: innerHeight * .66 + 20};
+// On phones the search box and the Filters bar take the top ~150 pixels. While the panel is
+// open the Filters bar is hidden, and the panel covers the bottom (half in the owner view, two-thirds otherwise).
+const room = () => $('panel').hidden ? {top: innerWidth <= 700 ? 160 : 90, bottom: 70, left: innerWidth <= 700 ? 40 : 320, right: innerWidth <= 700 ? 40 : 420}
+  : innerWidth > 700 ? {top: 90, bottom: 60, left: 470, right: 420}
+  : {top: 90, left: 30, right: 30, bottom: innerHeight * (document.body.classList.contains('owner') ? .5 : .66) + 20};
 function frame(some, slow) {
   const box = new maplibregl.LngLatBounds(); some.forEach(h => box.extend(h.at));
   map.fitBounds(box, {padding: room(), maxZoom: 18, duration: slow || 1000});
@@ -753,6 +760,21 @@ async function showHouse(h, current) {
    STEP 6. THE OWNER'S OTHER HOUSES
    Find every property with exactly the same owner name, then fade the rest.
 --------------------------------------------------------------------- */
+// PINS. Zoomed out to fit an owner's houses, each house is only a few pixels wide.
+// A pin the same size at every zoom marks each one, colored like its tag in the owner's
+// list. Pins fade out as you zoom in close enough to see the houses themselves.
+function addPins() {
+  map.addSource('pins', {type: 'geojson', data: {type: 'FeatureCollection', features: []}});
+  const fade = ['interpolate', ['linear'], ['zoom'], 15.3, 1, 16.3, 0], over = ['boolean', ['feature-state', 'over'], false];
+  map.addLayer({id: 'pins', type: 'circle', source: 'pins', maxzoom: 16.3, paint: {
+    'circle-color': ['match', ['get', 'kind'], ...Object.entries(COLORS).flat(), COLORS.none],
+    'circle-radius': ['case', over, 11, 7], 'circle-stroke-color': '#fff', 'circle-stroke-width': ['case', over, 3.5, 2.5],
+    'circle-opacity': fade, 'circle-stroke-opacity': fade}}, 'ub-name');
+}
+function showPins(some) {
+  map.getSource('pins')?.setData({type: 'FeatureCollection', features: some.map(x => ({type: 'Feature', id: x.id, properties: {sbl: x.sbl, kind: x.kind}, geometry: {type: 'Point', coordinates: spot(x)}}))});
+}
+
 async function showOwner(h, current) {
   $('detail').innerHTML = '<h2>Finding this owner’s houses…</h2>';
   const owner = await findOwner(h);
@@ -771,7 +793,12 @@ async function showOwner(h, current) {
     <p><b>${shown.length} on this map</b>, ${active} with a violation marked active.${away ? ` Another ${away} elsewhere in Buffalo.` : ''}</p>
     ${shown.map(x => `<button class="pick" data-id="${safe(x.sbl)}"><span>${safe(nameOf(x))}</span><span class="tag ${x.kind}">${x.open ? x.open + ' active' : x.closed ? x.closed + ' closed' : 'none'}</span></button>`).join('')}
     <p>${isCompany(owner) ? 'Landlords often use more than one company, so there may be more.' : 'Registered rentals only. Different people can share a name.'}</p>${caution}`;
-  $('detail').querySelectorAll('.pick').forEach(b => b.onclick = () => { const x = houses.get(b.dataset.id); flyTo(x); outline(x); });
+  $('detail').querySelectorAll('.pick').forEach(b => {
+    const x = houses.get(b.dataset.id);
+    b.onclick = () => { flyTo(x); outline(x); };
+    b.onmouseenter = () => map.setFeatureState({source: 'pins', id: x.id}, {over: true});
+    b.onmouseleave = () => map.setFeatureState({source: 'pins', id: x.id}, {over: false});
+  });
   $('card').hidden = true; outline(null); spotlight(shown.map(x => x.sbl)); frame(shown.length ? shown : [h]);
 }
 
@@ -822,6 +849,7 @@ async function showPanel() {
   $('how').hidden = what !== 'how'; $('detail').hidden = what === 'how';
   $('panel').scrollTop = 0;
   document.body.classList.toggle('busy', !$('panel').hidden);
+  document.body.classList.toggle('owner', what === 'o' && !$('panel').hidden);
   if (wantsFix) { spotlight(null); outline(h); showFixForm(h); return; }
   if (!wantsHouse) { if (map?.getLayer('houses')) { spotlight(null); outline(null); } return; }
   try { await (what === 'h' ? showHouse : showOwner)(h, () => mine === visit); }

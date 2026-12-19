@@ -80,7 +80,9 @@ North Campus and most of Main Street between the campuses are in the Town of Amh
 5. DONE (Dec 2026): the full record groups violations by case_number (one visit), newest first:
    "Jul 2025 · Rental inspection / 25 problems, all still open". All-closed visits start folded.
    The city publishes NO close date (only the write-up date), so dates sit on the visit, never next to "Closed".
-6. Owner view zooms out to the whole city and the houses vanish. Add pins or halos.
+6. DONE (Dec 2026): owner view puts a pin on each house (addPins/showPins in STEP 6), colored like its tag
+   (COLORS by kind), fading out by zoom 16.3. Hovering a list row grows its pin; clicking a pin flies there.
+   Phones: Filters bar hides while the panel is open; owner panel is 50% tall (66% otherwise); room() matches.
 7. Big apartment buildings show "Bedrooms unknown"; show unit counts instead.
 8. "No active safety violations" still passes houses with many non-safety violations; add "No active violations".
 9. Search zooms in too far (18) and the card covers the neighbors.
