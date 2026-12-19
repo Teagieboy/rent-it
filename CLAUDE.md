@@ -83,7 +83,9 @@ North Campus and most of Main Street between the campuses are in the Town of Amh
 6. DONE (Dec 2026): owner view puts a pin on each house (addPins/showPins in STEP 6), colored like its tag
    (COLORS by kind), fading out by zoom 16.3. Hovering a list row grows its pin; clicking a pin flies there.
    Phones: Filters bar hides while the panel is open; owner panel is 50% tall (66% otherwise); room() matches.
-7. Big apartment buildings show "Bedrooms unknown"; show unit counts instead.
+7. DONE (Dec 2026): snapshot also loads number_of_units; rooms(h) shows "12 apartments" when the city gives units
+   but no bedrooms (it never gives both), "87 condo units" for condo addresses (bedrooms hidden: from one unit only).
+   "Bedrooms unknown" dropped from 583 places to 176. Bedroom filter unchanged (unknown beds never match).
 8. "No active safety violations" still passes houses with many non-safety violations; add "No active violations".
 9. Search zooms in too far (18) and the card covers the neighbors.
 10. Small: map attribution floats mid-screen; "Doesn't match" and "owner's home" colors look the same;

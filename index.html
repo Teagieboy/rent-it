@@ -247,6 +247,14 @@ const list = items => items.map(quoted).join(',');
 const day = d => d ? new Date(d.slice(0, 10) + 'T12:00').toLocaleDateString('en-US', {year:'numeric', month:'short', day:'numeric'}) : 'unknown date';
 const title = t => String(t || '').toLowerCase().replace(/(^|[\s\-(])\w/g, c => c.toUpperCase());
 const nameOf = h => h.number + ' ' + title(h.street);
+// Bedrooms, and for bigger buildings how many apartments. The city often lists units but no
+// bedrooms for apartment buildings. A condo building is one address with a property per unit.
+const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
+// (a condo's bedroom count comes from just one of its units, so it isn't shown)
+function rooms(h) {
+  if (h.sbls.length > 1) return plural(h.sbls.length, 'condo unit');
+  return [h.beds ? plural(h.beds, 'bedroom') : '', h.units ? plural(h.units, 'apartment') : ''].filter(Boolean).join(' · ') || 'Bedrooms unknown';
+}
 let hush;
 let entered = false;                 // becomes true once you've clicked the name
 const tell = text => { $('msg').textContent = text; clearTimeout(hush); if (entered) hush = setTimeout(() => { $('msg').textContent = ''; }, 6000); };
@@ -286,7 +294,7 @@ async function askCity() {
   const homes = here + " AND (property_class_code between '210' and '283' OR property_class_code in('411','414','415','416','418','480','481','482','483'))";
   const company = COMPANY.map(w => `upper(owner1) like '% ${w}%'`).join(' OR ');
   const [properties, ownHomes, active, closed, rentals] = await Promise.all([
-    ask(PROPERTIES, {$select: 'sbl,house_number,street,neighborhood,latitude,longitude,front,depth,of_beds', $where: homes, $limit: 50000}, 'Got every place people live: houses, apartments and flats over shops. Vacant lots, parking lots and businesses are left out.').finally(step),
+    ask(PROPERTIES, {$select: 'sbl,house_number,street,neighborhood,latitude,longitude,front,depth,of_beds,number_of_units', $where: homes, $limit: 50000}, 'Got every place people live: houses, apartments and flats over shops. Vacant lots, parking lots and businesses are left out.').finally(step),
     ask(PROPERTIES, {$select: 'sbl', $where: homes + ` AND starts_with(upper(mail3), house_number || ' ' || upper(street)) AND NOT (${company})`, $limit: 50000}, 'Asked which owners get their tax mail at the house itself, a good sign they live there.').finally(step),
     ask(VIOLATIONS, {$select: 'sbl,description,count(*) as n,max(date) as last', $where: here + " AND status='ACTIVE'", $group: 'sbl,description', $limit: 50000}, 'Got the active violations at each one.').finally(step),
     ask(VIOLATIONS, {$select: 'sbl,count(*) as n', $where: here + " AND (status!='ACTIVE' OR status is null)", $group: 'sbl', $limit: 50000}, 'Counted the closed ones.').finally(step),
@@ -304,7 +312,7 @@ function useCity({properties, ownHomes, active, closed, rentals}) {
     if (same) { same.sbls.push(p.sbl); houseOf.set(p.sbl, same); continue; }
     const h = {sbl: p.sbl, sbls: [p.sbl], number: p.house_number || '', street: p.street || '', area: p.neighborhood,
       at: [+p.longitude, +p.latitude], wide: (+p.front || 35) * .3048, deep: (+p.depth || 110) * .3048,      // feet to meters
-      beds: +p.of_beds || 0, kind: 'none', open: 0, closed: 0, problems: [], rental: false, expires: ''};
+      beds: +p.of_beds || 0, units: +p.number_of_units || 0, kind: 'none', open: 0, closed: 0, problems: [], rental: false, expires: ''};
     address.set(name, h); houses.set(p.sbl, h); houseOf.set(p.sbl, h);
   }
   for (const r of rentals) { const h = houseOf.get(r.sbl); if (h) { h.rental = true; if (r.expires > h.expires) h.expires = r.expires; } }
@@ -670,7 +678,7 @@ function closeCard() { $('card').hidden = true; if (picked && $('panel').hidden)
 function showPopup(h) {
   outline(h);
   const card = $('card'), more = h.problems.length - 3, x = '<button class="x" aria-label="Close">×</button>';
-  const size = [h.beds ? `${h.beds} bedrooms` : 'Bedrooms unknown', `about ${h.walk} min walk to South Campus`].join(' · ');
+  const size = [rooms(h), `about ${h.walk} min walk to South Campus`].join(' · ');
   const fix = fixes[h.sbl], mine = fix ? ' <span class="tag mine">Your correction</span>' : '';
   const rent = fix?.rent ? `<p><b>$${fix.rent.toLocaleString()} a month</b> for the whole house${h.beds ? `, about $${Math.round(fix.rent / h.beds).toLocaleString()} per bedroom` : ''}${fix.includes?.length ? ` · includes ${fix.includes.join(', ')}` : ''}</p>` : '';
   const fixButton = '<button class="fix">Suggest a correction</button>';
@@ -965,7 +973,7 @@ function showResults(fresh) {
   if (!listOpen) return;
   $('rlist').innerHTML = all.slice(0, listed).map(h => `<li><button data-id="${safe(h.sbl)}">
       <i style="background:${h.tier === 'rent' ? FOR : MAYBE}"></i>
-      <span><b>${safe(nameOf(h))}</b><small>${h.beds ? h.beds + ' bedrooms' : 'Bedrooms unknown'} · ${h.tier === 'rent' ? 'Registered rental' : 'Maybe a rental'}</small></span>
+      <span><b>${safe(nameOf(h))}</b><small>${rooms(h)} · ${h.tier === 'rent' ? 'Registered rental' : 'Maybe a rental'}</small></span>
       ${h.safety ? '<em>Safety issue</em>' : ''}<span class="walk">${h.walk} min</span></button></li>`).join('');
   $('rmore').textContent = `Show more (${Math.min(PAGE, all.length - listed).toLocaleString()} of ${(all.length - listed).toLocaleString()} left)`;
   $('rlist').querySelectorAll('button').forEach(b => {

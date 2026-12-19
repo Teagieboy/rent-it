@@ -51,7 +51,7 @@ async function askCity() {
   const homes = here + " AND (property_class_code between '210' and '283' OR property_class_code in('411','414','415','416','418','480','481','482','483'))";
   const company = COMPANY.map(w => `upper(owner1) like '% ${w}%'`).join(' OR ');
   const [properties, ownHomes, active, closed, rentals] = await Promise.all([
-    ask(PROPERTIES, {$select: 'sbl,house_number,street,neighborhood,latitude,longitude,front,depth,of_beds', $where: homes}, 'Got every place people live: houses, apartments and flats over shops. Vacant lots, parking lots and businesses are left out.'),
+    ask(PROPERTIES, {$select: 'sbl,house_number,street,neighborhood,latitude,longitude,front,depth,of_beds,number_of_units', $where: homes}, 'Got every place people live: houses, apartments and flats over shops. Vacant lots, parking lots and businesses are left out.'),
     ask(PROPERTIES, {$select: 'sbl', $where: homes + ` AND starts_with(upper(mail3), house_number || ' ' || upper(street)) AND NOT (${company})`}, 'Asked which owners get their tax mail at the house itself, a good sign they live there.'),
     ask(VIOLATIONS, {$select: 'sbl,description,count(*) as n,max(date) as last', $where: here + " AND status='ACTIVE'", $group: 'sbl,description'}, 'Got the active violations at each one.'),
     ask(VIOLATIONS, {$select: 'sbl,count(*) as n', $where: here + " AND (status!='ACTIVE' OR status is null)", $group: 'sbl'}, 'Counted the closed ones.'),
