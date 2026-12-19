@@ -594,7 +594,7 @@ function addHouses() {
 
   map.addLayer({id: 'other', type: 'fill', source: 'other', paint: {'fill-color': '#14161a'}}, 'small-roads');
   map.addLayer({id: 'houses', type: 'fill', source: 'houses'});
-  map.addLayer({id: 'edges', type: 'line', source: 'houses', minzoom: 15, paint: {'line-color': lit('#fff', '#000'), 'line-width': lit(3.5, .8)}});
+  map.addLayer({id: 'edges', type: 'line', source: 'houses', minzoom: 13, paint: {'line-color': lit('#fff', '#000'), 'line-width': lit(3.5, .8)}});
   map.addLayer({id: 'dots', type: 'circle', source: 'dots', paint: {'circle-radius': byZoom(13, 1.2, 16, 4, 18, 13, 20, 30), 'circle-stroke-color': lit('#fff', '#000'), 'circle-stroke-width': lit(3, .8)}});
   map.addLayer({id: 'numbers', type: 'symbol', source: 'numbers', minzoom: 16.7, layout: {'text-field': ['get', 'number'], 'text-font': ['Noto Sans Bold'],
     'text-size': byZoom(16.7, 8.5, 17.3, 11, 18, 15, 20, 40), 'text-allow-overlap': true, 'text-ignore-placement': true}});
@@ -898,7 +898,7 @@ function walkTo(h) {
 }
 
 // MAYBE is a dim green on purpose: houses we're less sure about should step back, not stand out
-const FOR = '#39d98a', MAYBE = '#1f5c3f', NOT = '#25282e', MISS = '#3d424b';
+const FOR = '#39d98a', MAYBE = '#1f5c3f', NOT = '#25282e', MISS = '#6b7280';   // MISS: hollow outline, so it never looks like an owner's home
 const want = {beds: 0, walk: 0, clean: 0, reg: false};   // clean: 1 = no safety ones, 2 = none at all
 let mode = 'rent';                                     // 'rent' colors by rental or not, 'problems' by violations
 
@@ -912,9 +912,15 @@ function applyFilters() {
   if (want.clean) rules.push(want.clean === 1 ? ['!', ['get', 'safety']] : ['==', ['get', 'open'], 0]);
   if (want.reg) rules.push(['==', ['get', 'tier'], 'rent']);
   const look = mode === 'rent' ? ['match', ['get', 'tier'], 'rent', FOR, MAYBE] : ['match', ['get', 'kind'], ...Object.entries(COLORS).flat(), '#8e97a8'];
-  const color = ['case', ['==', ['get', 'tier'], 'home'], NOT, ['all', ...rules], look, MISS];
+  const color = ['case', ['==', ['get', 'tier'], 'home'], NOT, ['all', ...rules], look, 'rgba(0,0,0,0)'];   // rentals that don't match: no fill...
+  const miss = ['!', ['any', ['==', ['get', 'tier'], 'home'], ['all', ...rules]]], ifMiss = (yes, no) => ['case', miss, yes, no];
+  const lit = (yes, no) => ['case', ['any', ['boolean', ['feature-state', 'over'], false], ['boolean', ['feature-state', 'picked'], false]], yes, no];
   map.setPaintProperty('houses', 'fill-color', color);
   map.setPaintProperty('dots', 'circle-color', color);
+  map.setPaintProperty('edges', 'line-color', lit('#fff', ifMiss(MISS, '#000')));                                 // ...just a grey edge
+  map.setPaintProperty('edges', 'line-width', lit(3.5, ifMiss(1.3, .8)));
+  map.setPaintProperty('dots', 'circle-stroke-color', lit('#fff', ifMiss(MISS, '#000')));
+  map.setPaintProperty('dots', 'circle-stroke-width', lit(3, ifMiss(1.3, .8)));
   map.setPaintProperty('numbers', 'text-color', ['case', ['!', ['all', ...rules]], '#8a919c', mode === 'rent' && ['==', ['get', 'tier'], 'maybe'], '#cfe9da', '#000']);
 
   const on = Object.values(want).filter(Boolean).length, count = [...houses.values()].filter(fits).length;
@@ -926,12 +932,12 @@ function applyFilters() {
 }
 
 function drawKey(on) {
-  const row = (color, label) => `<button tabindex="-1" style="cursor:default"><i style="background:${color}"></i>${label}</button>`;
+  const row = (color, label, hollow) => `<button tabindex="-1" style="cursor:default"><i style="${hollow ? 'box-shadow:inset 0 0 0 2px ' + color : 'background:' + color}"></i>${label}</button>`;
   $('key').innerHTML = `<div class="mode" role="group" aria-label="Color by">
       <button data-m="rent" aria-pressed="${mode === 'rent'}">Rentals</button><button data-m="problems" aria-pressed="${mode === 'problems'}">Problems</button></div>` +
     (mode === 'rent' ? row(FOR, 'Rental') + row(MAYBE, 'Maybe a rental')
       : ['safety', 'living', 'minor', 'closed', 'none'].map(k => row(COLORS[k], LABELS[k])).join('')) +
-    (on ? row(MISS, 'Doesn’t match your filters') : '') + row(NOT, 'Not a rental: owner’s home') +
+    (on ? row(MISS, 'Doesn’t match your filters', true) : '') + row(NOT, 'Not a rental: owner’s home') +
     `<div class="stops">${Object.entries(TRANSIT).map(([k, t]) => `<button data-t="${k}" aria-pressed="${showing[k]}"><i style="background:${t.color}"></i>${t.short}</button>`).join('')}</div>` +
     `<p>Not necessarily available now.</p><a href="#how">How it works</a>`;
   $('key').querySelectorAll('[data-m]').forEach(b => b.onclick = () => { mode = b.dataset.m; applyFilters(); });
