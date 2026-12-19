@@ -1,6 +1,8 @@
 # Publishes the site to GitHub Pages with a fresh data snapshot.
 # Runs every night, after every change to main, and by hand:
 # GitHub > Actions > Publish site with fresh data > Run workflow.
+# If a run fails, use "Run workflow" again, not "Re-run": a re-run uploads a second copy of the
+# site into the same run and GitHub's publish step refuses.
 #
 # The snapshot (data/snapshot.json) is made here and published with the site.
 # It is never committed, so the repo doesn't grow by megabytes every night.
