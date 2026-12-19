@@ -132,6 +132,15 @@ a{color:#9cc8ff}.soft{color:var(--soft)}
 .facts{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:16px 0;padding:14px 0;border-block:1px solid var(--line);font-size:14px;color:var(--soft)}
 .facts b{display:block;font-size:24px;line-height:1.2;color:var(--ink)}
 .v{border-top:1px solid var(--line);padding:11px 0}.v p{margin:4px 0 0}
+/* one inspection: a summary line you can fold open */
+details.insp{margin:0;color:var(--ink);font-size:15px;border-top:1px solid var(--line)}
+details.insp summary{display:flex;align-items:center;gap:8px;min-height:52px;padding:8px 0 6px;list-style:none}
+details.insp summary::-webkit-details-marker{display:none}
+details.insp summary::after{content:'';flex:none;width:8px;height:8px;margin:-4px 4px 0 auto;border:solid var(--soft);border-width:0 2px 2px 0;transform:rotate(45deg)}
+details.insp[open] summary::after{transform:rotate(-135deg);margin-top:4px}
+details.insp summary span{flex:1}details.insp summary small{display:block;color:var(--soft);font-size:13px}
+details.insp .v{padding-left:12px}
+.kinds{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px}
 .note{font-size:14px;color:var(--soft);border-top:1px solid var(--line);padding-top:12px;margin-top:22px}
 .pick{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;min-height:46px;padding:4px 0;border:0;border-top:1px solid var(--line);background:none;text-align:left;cursor:pointer}
 #fixform label{display:block;margin-top:14px;font-weight:600}#fixform .soft{font-weight:400}
@@ -689,12 +698,43 @@ async function findOwner(h) {
 }
 const caution = `<p class="note">From City of Buffalo records. “Active” means the city hasn’t closed it yet, which can include problems already fixed.</p>`;
 
+// VIOLATIONS, ONE INSPECTION AT A TIME. The city gives each visit a case number,
+// so problems found together are shown together, newest visit first. The city only
+// publishes the date a problem was written up, never the date it was closed, so the
+// date goes on the visit, not next to "Closed".
+const CASE_KINDS = {'RR-GENERAL': 'Rental inspection', 'GENERAL': 'Inspection', 'COURT': 'Court case'};
+const month = d => d ? new Date(d.slice(0, 10) + 'T12:00').toLocaleDateString('en-US', {year: 'numeric', month: 'short'}) : 'Unknown date';
+function inspections(violations) {
+  const visits = new Map();
+  for (const v of violations) {
+    const key = v.case_number || 'none ' + (v.date || '').slice(0, 10);              // no case number: group by day
+    if (!visits.has(key)) visits.set(key, {kind: CASE_KINDS[v.case_type] || 'Inspection', first: v.date, problems: []});
+    const visit = visits.get(key);
+    if (v.date && (!visit.first || v.date < visit.first)) visit.first = v.date;
+    visit.problems.push(v);
+  }
+  const counts = ORDER.map(kind => [kind, violations.filter(v => kindOf(v) === kind).length]).filter(c => c[1]);
+  const status = v => v.status === 'ACTIVE' ? 'Active' : v.status === 'COMPLIED' ? 'Closed' : safe(v.status || 'No status');
+  return `<h3>Violations by inspection</h3>
+    <div class="kinds">${counts.map(([kind, n]) => `<span class="tag">${kind} ${n}</span>`).join('')}</div>
+    <p class="soft">The city doesn’t publish when problems were closed.</p>` +
+    [...visits.values()].sort((a, b) => (b.first || '').localeCompare(a.first || '')).map(visit => {
+      const n = visit.problems.length, open = visit.problems.filter(v => v.status === 'ACTIVE').length;
+      visit.problems.sort((a, b) => ORDER.indexOf(kindOf(a)) - ORDER.indexOf(kindOf(b)));                    // worst kind first
+      return `<details class="insp"${open ? ' open' : ''}><summary><span><b>${month(visit.first)} · ${visit.kind}</b>
+          <small>${n} ${n === 1 ? 'problem' : 'problems'}, ${!open ? (n === 1 ? 'closed' : 'all closed') : open === n ? (n === 1 ? 'still open' : 'all still open') : open + ' still open'}</small></span></summary>` +
+        visit.problems.map(v => { const kind = kindOf(v); return `<div class="v">
+          <b>${safe(title(v.description) || 'No description')}</b><br><span class="tag ${v.status === 'ACTIVE' ? LEVEL[kind] : ''}">${status(v)}</span> <span class="soft">${kind}</span>
+          ${v.comments ? `<p>Inspector’s note: ${safe(v.comments)}</p>` : ''}</div>`; }).join('') + '</details>';
+    }).join('');
+}
+
 async function showHouse(h, current) {
   $('detail').innerHTML = `<h2>${safe(nameOf(h))}</h2><p>Getting the full record…</p>`;
   $('card').hidden = true; tell(''); flyTo(h); spotlight(null); outline(h);
   const [facts, violations, owner] = await Promise.all([
     ask(PROPERTIES, {$select: 'prop_class_description,year_built', $where: `sbl=${quoted(h.sbl)}`, $limit: 1}, 'Got the building facts for one house.'),
-    ask(VIOLATIONS, {$select: 'date,status,description,comments', $where: `sbl in (${list(h.sbls)})`, $order: 'date DESC', $limit: 500}, 'Got every violation at one house.'),
+    ask(VIOLATIONS, {$select: 'date,status,description,comments,case_number,case_type', $where: `sbl in (${list(h.sbls)})`, $order: 'date DESC', $limit: 500}, 'Got every violation at one house.'),
     findOwner(h)]);
   if (!current()) return;
   const f = facts[0] || {}, open = violations.filter(v => v.status === 'ACTIVE').length;
@@ -705,9 +745,7 @@ async function showHouse(h, current) {
     ${owner ? `<b>${safe(owner)}</b><button class="more" id="others">Show this owner’s houses on the map</button>`
             : h.sbls.length > 1 ? `<p>${h.sbls.length} units here, each with its own owner.</p>` : '<p>Hidden for privacy.</p>'}
     <p>${findListing(h)}</p>${violations.length ? '' : '<h3>No violations on record</h3><p>None written up since 2016. That’s not the same as passing an inspection.</p>'}
-    ${ORDER.map(kind => [kind, violations.filter(v => kindOf(v) === kind)]).filter(g => g[1].length).map(([kind, some]) => `<h3>${kind} (${some.length})</h3>` + some.map(v => `<div class="v">
-      <b>${safe(title(v.description) || 'No description')}</b><br><span class="tag ${v.status === 'ACTIVE' ? LEVEL[kind] : ''}">${v.status === 'ACTIVE' ? 'Active' : v.status === 'COMPLIED' ? 'Closed' : safe(v.status || 'No status')}</span> <span class="soft">${day(v.date)}</span>
-      ${v.comments ? `<p>Inspector’s note: ${safe(v.comments)}</p>` : ''}</div>`).join('')).join('')}${caution}`;
+    ${violations.length ? inspections(violations) : ''}${caution}`;
   if (owner) $('others').onclick = () => { location.hash = 'o=' + h.sbl; };
 }
 

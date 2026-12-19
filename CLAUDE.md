@@ -77,8 +77,9 @@ North Campus and most of Main Street between the campuses are in the Town of Amh
 4. DONE (Dec 2026): South Campus drawn from the CAMPUS outline (dashed edge, "UB South Campus" on its south
    edge, addCampus in STEP 4). Opening view (home()) moved so campus shows at the top. House numbers stay
    at zoom 16.7+ (Teague's call: one small zoom-in is enough; numbers at the opening view looked busy).
-5. Violation dates: "Closed <date>" shows the citation date, not the close date. Summarize per inspection
-   ("14 problems found Jun 2025, all closed").
+5. DONE (Dec 2026): the full record groups violations by case_number (one visit), newest first:
+   "Jul 2025 · Rental inspection / 25 problems, all still open". All-closed visits start folded.
+   The city publishes NO close date (only the write-up date), so dates sit on the visit, never next to "Closed".
 6. Owner view zooms out to the whole city and the houses vanish. Add pins or halos.
 7. Big apartment buildings show "Bedrooms unknown"; show unit counts instead.
 8. "No active safety violations" still passes houses with many non-safety violations; add "No active violations".
