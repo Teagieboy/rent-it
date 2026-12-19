@@ -69,7 +69,7 @@ a{color:#9cc8ff}.soft{color:var(--soft)}
 #key button{display:flex;align-items:center;gap:10px;width:100%;min-height:30px;padding:2px 8px 0;border:0;border-radius:8px;background:none;text-align:left;cursor:pointer}
 #key .mode button:hover{background:#ffffff14}#key .mode button[aria-pressed=false]{color:var(--soft)}
 #key i{width:15px;height:15px;border-radius:3px;flex:none}#key a{display:inline-block;padding:8px 8px 4px}
-.maplibregl-ctrl-bottom-right .maplibregl-ctrl-group{margin:0 6px 8px 0}
+.maplibregl-ctrl-bottom-right .maplibregl-ctrl-group{margin:0 6px 8px 0}#key .fold{display:none}
 @media(min-width:701px){.busy #key{display:none}}
 #logo{position:absolute;top:12px;left:14px;z-index:3;border:0;border-radius:12px;background:rgba(5,5,5,.82);padding:8px 12px 6px;cursor:pointer;line-height:0;box-shadow:0 4px 20px #000}#logo img{display:block;width:112px;height:auto}#logo:hover{background:#050505}
 /* filter, under the search bar */
@@ -108,7 +108,7 @@ a{color:#9cc8ff}.soft{color:var(--soft)}
 .stops i{border-radius:50%!important;width:11px!important;height:11px!important;border:1.5px solid #000}.stops button[aria-pressed=false]{opacity:.4}
 .maplibregl-ctrl-group{background:var(--box)!important;border:1px solid var(--line);border-radius:12px!important;overflow:hidden}
 .maplibregl-ctrl-group button{width:38px!important;height:38px!important;border-color:var(--line)!important}.maplibregl-ctrl-group .maplibregl-ctrl-icon{filter:invert(1)}
-.maplibregl-ctrl-attrib{background:#000!important;color:var(--soft);font-size:11px;border-top-left-radius:8px}.maplibregl-ctrl-attrib a{color:var(--soft)!important}.maplibregl-ctrl-attrib-button{filter:invert(1)}
+.maplibregl-ctrl-attrib{background:#000!important;color:var(--soft);font-size:11px;border-top-left-radius:8px}.maplibregl-ctrl-attrib a{color:var(--soft)!important}.maplibregl-ctrl-attrib-button{filter:invert(1);height:24px!important;min-height:0!important}
 
 /* pop-up */
 .maplibregl-popup-content{background:var(--box);border:1px solid var(--line);color:var(--ink);padding:16px 18px;border-radius:14px;font:15px/1.4 Overpass,system-ui,sans-serif;box-shadow:0 10px 40px #000}
@@ -151,7 +151,10 @@ details.insp .v{padding-left:12px}
 #log{padding-left:22px}#log li{margin-bottom:14px}#log code{display:block;font-size:13px;overflow-wrap:anywhere}
 @media(max-width:700px){#logo{top:12px;left:12px;padding:6px 9px 4px}#logo img{width:92px}#form{width:calc(100% - 136px);right:12px;top:12px}#filters{top:90px;right:12px;left:12px;width:auto;max-height:calc(100% - 250px)}
   #card{top:auto;left:0;bottom:0;width:100%;max-height:60%;border-radius:18px 18px 0 0;z-index:6}#panel{top:auto;left:0;bottom:0;width:100%;height:66%;border-radius:18px 18px 0 0}.busy #key,.busy #filters{display:none}.owner #panel{height:50%}
-  #key{left:16px;right:16px;width:auto;display:flex;flex-wrap:wrap}#key button{width:50%;font-size:13px}#key .mode{width:100%}#key .mode button{width:auto}}
+  #key{left:16px;right:16px;width:auto;display:flex;flex-wrap:wrap}#key button{width:50%;font-size:13px}#key .mode{width:auto;flex:1 1 calc(100% - 80px);margin:0}#key .mode button{width:auto}
+  #key .fold{display:flex;width:auto;flex:none;justify-content:center;margin-left:4px;padding:2px 14px 0;background:#1b1d22}#key.open .mode{margin-bottom:6px}
+  #key:not(.open)>:not(.mode):not(.fold){display:none}
+  .maplibregl-ctrl-group{display:none}.maplibregl-ctrl-bottom-right{bottom:80px}}
 @media(prefers-reduced-motion:reduce){*,*::after{animation:none!important}#intro.gone #name{transform:none}}
 </style>
 </head>
@@ -660,7 +663,7 @@ function spotlight(sbls) {
 // open the Filters bar is hidden, and the panel covers the bottom (half in the owner view, two-thirds otherwise).
 // The summary card covers the left side on computers and the bottom on phones, so keep the house clear of it.
 const room = () => $('panel').hidden ? {top: innerWidth <= 700 ? 160 : 90, right: innerWidth <= 700 ? 40 : 420,
-    bottom: innerWidth <= 700 && !$('card').hidden ? $('card').offsetHeight + 20 : 70,
+    bottom: innerWidth > 700 ? 70 : $('card').hidden ? 90 : $('card').offsetHeight + 20,
     left: innerWidth <= 700 ? 40 : $('card').hidden ? 320 : $('card').offsetLeft + $('card').offsetWidth + 40}
   : innerWidth > 700 ? {top: 90, bottom: 60, left: 470, right: 420}
   : {top: 90, left: 30, right: 30, bottom: innerHeight * (document.body.classList.contains('owner') ? .5 : .66) + 20};
@@ -931,10 +934,12 @@ function applyFilters() {
   showResults(true);
 }
 
+let keyOpen = false;            // phones: the key folds to one row until you tap "Key"
 function drawKey(on) {
   const row = (color, label, hollow) => `<button tabindex="-1" style="cursor:default"><i style="${hollow ? 'box-shadow:inset 0 0 0 2px ' + color : 'background:' + color}"></i>${label}</button>`;
   $('key').innerHTML = `<div class="mode" role="group" aria-label="Color by">
       <button data-m="rent" aria-pressed="${mode === 'rent'}">Rentals</button><button data-m="problems" aria-pressed="${mode === 'problems'}">Problems</button></div>` +
+    `<button class="fold" aria-expanded="${keyOpen}">Key</button>` +
     (mode === 'rent' ? row(FOR, 'Rental') + row(MAYBE, 'Maybe a rental')
       : ['safety', 'living', 'minor', 'closed', 'none'].map(k => row(COLORS[k], LABELS[k])).join('')) +
     (on ? row(MISS, 'Doesn’t match your filters', true) : '') + row(NOT, 'Not a rental: owner’s home') +
@@ -942,6 +947,8 @@ function drawKey(on) {
     `<p>Not necessarily available now.</p><a href="#how">How it works</a>`;
   $('key').querySelectorAll('[data-m]').forEach(b => b.onclick = () => { mode = b.dataset.m; applyFilters(); });
   $('key').querySelectorAll('[data-t]').forEach(b => b.onclick = () => toggleTransit(b.dataset.t));
+  $('key').classList.toggle('open', keyOpen);
+  $('key').querySelector('.fold').onclick = () => { keyOpen = !keyOpen; drawKey(on); };
 }
 
 function setUpFilters() {

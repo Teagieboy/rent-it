@@ -90,8 +90,9 @@ North Campus and most of Main Street between the campuses are in the Town of Amh
    "None at all" (3,457), click again to turn off (want.clean 1/2; map rule uses the `open` count in shape()).
 9. DONE (Dec 2026): one house now zooms to 17, not 18 (keeps your zoom if you're closer), and room() keeps
    the house clear of the summary card (left of it on computers, above it on phones).
-10. Small: map attribution floats mid-screen; "Doesn't match" and "owner's home" colors look the same;
-    bus stops hard to see; on phones the key takes a quarter of the screen and hides the zoom buttons.
+10. DONE (Dec 2026): credits sit in the corner under the zoom buttons (ⓘ on phones); rentals that don't match
+    are hollow grey outlines (owner homes stay solid); bus stops bigger; on phones the key folds to one row
+    with a "Key" button (58 px instead of 211) and the zoom buttons are hidden (pinch to zoom, Teague's call).
 Ideas to stand out later: landlord report card, group/roommate mode, walk-time zones, "public records, not ads".
 
 ## Coverage plan (decided Dec 2026)
