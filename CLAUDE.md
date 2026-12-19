@@ -86,7 +86,8 @@ North Campus and most of Main Street between the campuses are in the Town of Amh
 7. DONE (Dec 2026): snapshot also loads number_of_units; rooms(h) shows "12 apartments" when the city gives units
    but no bedrooms (it never gives both), "87 condo units" for condo addresses (bedrooms hidden: from one unit only).
    "Bedrooms unknown" dropped from 583 places to 176. Bedroom filter unchanged (unknown beds never match).
-8. "No active safety violations" still passes houses with many non-safety violations; add "No active violations".
+8. DONE (Dec 2026): "Active violations" chips replace the safety checkbox: "No safety ones" (4,946 rentals) or
+   "None at all" (3,457), click again to turn off (want.clean 1/2; map rule uses the `open` count in shape()).
 9. Search zooms in too far (18) and the card covers the neighbors.
 10. Small: map attribution floats mid-screen; "Doesn't match" and "owner's home" colors look the same;
     bus stops hard to see; on phones the key takes a quarter of the screen and hides the zoom buttons.
