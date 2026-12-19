@@ -88,7 +88,8 @@ North Campus and most of Main Street between the campuses are in the Town of Amh
    "Bedrooms unknown" dropped from 583 places to 176. Bedroom filter unchanged (unknown beds never match).
 8. DONE (Dec 2026): "Active violations" chips replace the safety checkbox: "No safety ones" (4,946 rentals) or
    "None at all" (3,457), click again to turn off (want.clean 1/2; map rule uses the `open` count in shape()).
-9. Search zooms in too far (18) and the card covers the neighbors.
+9. DONE (Dec 2026): one house now zooms to 17, not 18 (keeps your zoom if you're closer), and room() keeps
+   the house clear of the summary card (left of it on computers, above it on phones).
 10. Small: map attribution floats mid-screen; "Doesn't match" and "owner's home" colors look the same;
     bus stops hard to see; on phones the key takes a quarter of the screen and hides the zoom buttons.
 Ideas to stand out later: landlord report card, group/roommate mode, walk-time zones, "public records, not ads".
