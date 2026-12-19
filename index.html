@@ -1090,7 +1090,7 @@ function addTransit() {
     ({type: 'Feature', geometry: {type: 'Point', coordinates: [lon, lat]}, properties: {name, routes, kind}}))});
   const sets = {metro: METRO, stampede: STAMPEDE, bus: BUS};
   for (const kind of ['bus', 'stampede', 'metro']) {                    // Metro last, so it sits on top
-    const t = TRANSIT[kind], big = kind === 'bus' ? byZoom(15, 3, 17, 6, 20, 14) : byZoom(12.5, 6, 16, 10, 20, 20);
+    const t = TRANSIT[kind], big = kind === 'bus' ? byZoom(15, 5, 17, 8, 20, 15) : byZoom(12.5, 6, 16, 10, 20, 20);
     map.addSource(kind, {type: 'geojson', data: points(sets[kind], kind)});
     map.addLayer({id: kind, type: 'circle', source: kind, minzoom: t.from, paint: {'circle-color': t.color, 'circle-radius': big, 'circle-stroke-color': '#000', 'circle-stroke-width': 2}});
     if (t.letter) map.addLayer({id: kind + '-letter', type: 'symbol', source: kind, minzoom: t.from, layout: {'text-field': t.letter, 'text-font': ['Noto Sans Bold'],
