@@ -655,12 +655,16 @@ function spotlight(sbls) {
 // Leave space for the side panel when moving the map
 // On phones the search box and the Filters bar take the top ~150 pixels. While the panel is
 // open the Filters bar is hidden, and the panel covers the bottom (half in the owner view, two-thirds otherwise).
-const room = () => $('panel').hidden ? {top: innerWidth <= 700 ? 160 : 90, bottom: 70, left: innerWidth <= 700 ? 40 : 320, right: innerWidth <= 700 ? 40 : 420}
+// The summary card covers the left side on computers and the bottom on phones, so keep the house clear of it.
+const room = () => $('panel').hidden ? {top: innerWidth <= 700 ? 160 : 90, right: innerWidth <= 700 ? 40 : 420,
+    bottom: innerWidth <= 700 && !$('card').hidden ? $('card').offsetHeight + 20 : 70,
+    left: innerWidth <= 700 ? 40 : $('card').hidden ? 320 : $('card').offsetLeft + $('card').offsetWidth + 40}
   : innerWidth > 700 ? {top: 90, bottom: 60, left: 470, right: 420}
   : {top: 90, left: 30, right: 30, bottom: innerHeight * (document.body.classList.contains('owner') ? .5 : .66) + 20};
 function frame(some, slow) {
   const box = new maplibregl.LngLatBounds(); some.forEach(h => box.extend(h.at));
-  map.fitBounds(box, {padding: room(), maxZoom: 18, duration: slow || 1000});
+  // Zoom 17 shows a house with its neighbors. One house: if you're already closer, keep your zoom.
+  map.fitBounds(box, {padding: room(), maxZoom: some.length === 1 ? Math.max(17, map.getZoom()) : 17, duration: slow || 1000});
 }
 const flyTo = h => frame([h]);
 
