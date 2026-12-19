@@ -602,9 +602,25 @@ function addHouses() {
     over = h; map.getCanvas().style.cursor = h ? 'pointer' : '';
   });
 
+  addCampus();
   addTransit();
   setUpFilters();
 }
+// SOUTH CAMPUS: the same outline walk times are measured to (CAMPUS, in STEP 10),
+// drawn a little lighter than the ground. Its name sits on the south edge, the side that faces
+// the student streets, so it shows on the opening view.
+function addCampus() {
+  const pieces = CAMPUS.map(ring => [[...ring, ring[0]].map(globe)]);
+  map.addSource('ub', {type: 'geojson', data: {type: 'FeatureCollection', features: [
+    {type: 'Feature', properties: {}, geometry: {type: 'MultiPolygon', coordinates: pieces}},
+    {type: 'Feature', properties: {name: 'UB South Campus'}, geometry: {type: 'Point', coordinates: [-78.8203, 42.94985]}}]}});
+  map.addLayer({id: 'ub-ground', type: 'fill', source: 'ub', filter: ['==', ['geometry-type'], 'Polygon'], paint: {'fill-color': '#132036'}}, 'rail');
+  map.addLayer({id: 'ub-edge', type: 'line', source: 'ub', filter: ['==', ['geometry-type'], 'Polygon'], paint: {'line-color': '#4a6fa5', 'line-width': byZoom(13, 1, 18, 3), 'line-dasharray': [3, 2]}}, 'rail');
+  map.addLayer({id: 'ub-name', type: 'symbol', source: 'ub', filter: ['==', ['geometry-type'], 'Point'],
+    layout: {'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': byZoom(13, 13, 16, 18, 18, 28), 'text-anchor': 'bottom', 'text-allow-overlap': true, 'text-ignore-placement': true},
+    paint: {'text-color': '#fff', 'text-halo-color': '#000', 'text-halo-width': 2.5}});
+}
+
 const mark = (h, state) => map.setFeatureState({source: h.building ? 'houses' : 'dots', id: h.id}, state);
 let picked = null;
 function outline(h) { if (picked) mark(picked, {picked: false}); picked = h; if (h) mark(h, {picked: true}); }
@@ -857,7 +873,7 @@ function setUpFilters() {
   $('ftop').onclick = () => { const shut = $('filters').classList.toggle('shut'); $('ftop').setAttribute('aria-expanded', !shut); };
   if (innerWidth <= 700) { $('filters').classList.add('shut'); $('ftop').setAttribute('aria-expanded', false); }
   setUpResults();
-  $('logo').onclick = () => { closeCard(); closePanel(); map.flyTo({center: [-78.8246, 42.9487], zoom: innerWidth > 700 ? 16.4 : 16, duration: 1600}); };
+  $('logo').onclick = () => { closeCard(); closePanel(); map.flyTo({...home(), duration: 1600}); };
   applyFilters();
 }
 
@@ -1030,12 +1046,21 @@ function fillName(finished) {
   tick();
 }
 
+// Where the map opens: the student streets west of Main with South Campus in view.
+// On a computer the filter box covers the right side, so aim a little east
+// (0.0016° is about half the filter box's width at this zoom) to keep this spot in the open part.
+// On phones the Filters bar covers the top, so aim a little north to keep campus peeking out under it.
+function home() {
+  const wide = innerWidth > 700;
+  return wide ? {center: [-78.8213 + .0016, 42.9478], zoom: 16.4} : {center: [-78.8213, 42.9492], zoom: 16};
+}
+
 function diveIn() {
   entered = true;
   $('intro').classList.add('gone'); setTimeout(() => $('intro').remove(), 1700);
   const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
   if (houses.get(location.hash.split('=')[1])) return showPanel();     // someone shared a link to one house
-  map.flyTo({center: [-78.8246, 42.9487], zoom: innerWidth > 700 ? 16.4 : 16, duration: calm ? 0 : 3400, curve: 1.3});
+  map.flyTo({...home(), duration: calm ? 0 : 3400, curve: 1.3});
   showPanel();
 }
 
