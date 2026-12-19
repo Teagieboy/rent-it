@@ -108,7 +108,7 @@ a{color:#9cc8ff}.soft{color:var(--soft)}
 .stops i{border-radius:50%!important;width:11px!important;height:11px!important;border:1.5px solid #000}.stops button[aria-pressed=false]{opacity:.4}
 .maplibregl-ctrl-group{background:var(--box)!important;border:1px solid var(--line);border-radius:12px!important;overflow:hidden}
 .maplibregl-ctrl-group button{width:38px!important;height:38px!important;border-color:var(--line)!important}.maplibregl-ctrl-group .maplibregl-ctrl-icon{filter:invert(1)}
-.maplibregl-ctrl-attrib{background:#000b!important;color:var(--soft)}.maplibregl-ctrl-attrib a{color:var(--soft)!important}.maplibregl-ctrl-attrib-button{filter:invert(1)}
+.maplibregl-ctrl-attrib{background:#000!important;color:var(--soft);font-size:11px;border-top-left-radius:8px}.maplibregl-ctrl-attrib a{color:var(--soft)!important}.maplibregl-ctrl-attrib-button{filter:invert(1)}
 
 /* pop-up */
 .maplibregl-popup-content{background:var(--box);border:1px solid var(--line);color:var(--ink);padding:16px 18px;border-radius:14px;font:15px/1.4 Overpass,system-ui,sans-serif;box-shadow:0 10px 40px #000}
@@ -560,8 +560,11 @@ async function drawMap() {
   map = new maplibregl.Map({container: 'map', style: STYLE, center: [-78.8262, 42.9472], zoom: 13.4, minZoom: 12.5, maxZoom: 20,
     maxBounds: [[-78.95, 42.89], [-78.73, 43.0]], dragRotate: false, pitchWithRotate: false, attributionControl: false});
   map.touchZoomRotate.disableRotation();
+  // Credits go in the corner, under the zoom buttons (MapLibre stacks the newest control on top). Phones get the small ⓘ.
+  const phone = innerWidth <= 700, credits = new maplibregl.AttributionControl({compact: phone, customAttribution: 'Data: City of Buffalo, FEMA'});
+  map.addControl(credits, 'bottom-right');
   map.addControl(new maplibregl.NavigationControl({showCompass: false}), 'bottom-right');
-  map.addControl(new maplibregl.AttributionControl({compact: true, customAttribution: 'Data: City of Buffalo, FEMA'}), 'bottom-right');
+  if (phone) credits._container.classList.remove('maplibregl-compact-show');      // start folded
   await new Promise((ok, fail) => { map.once('load', ok); setTimeout(() => fail(new Error('The street map took too long to load')), 30000); });
 }
 
