@@ -1023,14 +1023,34 @@ function setUpResults() {
 
 /* ---------------------------------------------------------------------
    STEP 11. CORRECTIONS FROM PEOPLE WHO KNOW THE HOUSE
-   For now corrections are saved in this browser and change the map right
-   away. Once the site is online, saveFixes() is the one place to send
-   them to a shared database instead.
+   A correction changes the map in this browser right away, and a copy goes
+   to Teague's Google Sheet (scripts/corrections-sheet.gs) to be checked.
+   Copies wait in an outbox until they're sent, so bad signal loses nothing.
 --------------------------------------------------------------------- */
-const KEEP = 'rent-it-corrections';
+const SHEET = 'https://script.google.com/macros/s/AKfycbxG_tyjGy9o_pByXOCukv_4pX56Jp8sXxHfwVtlEmtAnDJwFjnohGS5xLFCE2wK-tEL0Q/exec';               // the Google Sheet's Web app URL (ends in /exec); empty = keep corrections in this browser only
+const KEEP = 'rent-it-corrections', OUTBOX = 'rent-it-outbox';
 let fixes = {};
 try { fixes = JSON.parse(localStorage.getItem(KEEP)) || {}; } catch { fixes = {}; }
 const saveFixes = () => { try { localStorage.setItem(KEEP, JSON.stringify(fixes)); } catch {} };
+const outbox = () => { try { return JSON.parse(localStorage.getItem(OUTBOX)) || []; } catch { return []; } };
+const setOutbox = list => { try { localStorage.setItem(OUTBOX, JSON.stringify(list)); } catch {} };
+
+// Each copy has its own id, so if a retry arrives twice the Sheet keeps just one.
+function sendFix(sbl, action, entry = {}) {
+  if (!SHEET) return;
+  setOutbox([...outbox(), {...entry, id: crypto.randomUUID(), action, sbl, address: entry.address}]);
+  flushOutbox();
+}
+async function flushOutbox() {
+  for (const copy of outbox()) {
+    try {
+      // "no-cors": Google's reply can't be read from here, but if this doesn't throw, it arrived
+      await fetch(SHEET, {method: 'POST', mode: 'no-cors', body: JSON.stringify(copy)});
+      setOutbox(outbox().filter(c => c.id !== copy.id));
+    } catch { return; }                                        // offline: try again next visit
+  }
+}
+flushOutbox();
 const UTILITIES = ['heat', 'electric', 'water', 'internet'];
 
 // A correction wins over the city's record, but the city's version is kept underneath
@@ -1058,12 +1078,14 @@ function showFixForm(h) {
       <label for="f-year">School year</label><select id="f-year">${opt('', 'Pick one', f.year)}${['2025-26', '2026-27', '2027-28'].map(y => opt(y, y.replace('-', '–'), f.year)).join('')}</select>
       <label for="f-how">How do you know?</label><select id="f-how">${opt('', 'Pick one', f.how)}${['I live there', 'I used to live there', 'I toured it', 'I’m the owner or landlord', 'Other'].map(x => opt(x, x, f.how)).join('')}</select>
       <label for="f-note">Notes <span class="soft">(no names)</span></label><textarea id="f-note" maxlength="300">${v(f.note)}</textarea>
+      <input name="website" id="f-website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px">
       <button class="more">Save correction</button>${fixes[h.sbl] ? '<button type="button" class="fix" id="f-undo">Remove my correction</button>' : ''}
     </form>`;
 
   const num = (id, max) => { const x = Math.round(+$(id).value); return x > 0 && x <= max ? x : undefined; };
   $('fixform').onsubmit = e => {
     e.preventDefault();
+    const bot = $('f-website').value;                                       // bots fill the hidden box; people can't see it
     const entry = {address: nameOf(h), beds: num('f-beds', 20), status: document.querySelector('[name=f-status]:checked')?.value || undefined,
       rent: num('f-rent', 30000), includes: [...document.querySelectorAll('[name=f-inc]:checked')].map(c => c.value), winter: num('f-winter', 5000),
       lease: $('f-lease').value.trim() || undefined, year: $('f-year').value || undefined, how: $('f-how').value || undefined, note: $('f-note').value.trim() || undefined};
@@ -1072,9 +1094,10 @@ function showFixForm(h) {
     if (!filled.length) return tell('Fill in at least one thing first.');
     entry.saved = new Date().toISOString();
     fixes[h.sbl] = JSON.parse(JSON.stringify(entry));                         // drops the blanks
-    saveFixes(); applyFix(h); refreshMap(); closePanel(); showPopup(h); tell('Saved. Thanks for fixing it!');
+    saveFixes(); applyFix(h); refreshMap(); closePanel(); showPopup(h); tell(SHEET ? 'Saved. Thanks, we’ll check it.' : 'Saved. Thanks for fixing it!');
+    if (!bot) sendFix(h.sbl, 'saved', entry);
   };
-  if ($('f-undo')) $('f-undo').onclick = () => { delete fixes[h.sbl]; saveFixes(); applyFix(h); refreshMap(); closePanel(); showPopup(h); tell('Correction removed.'); };
+  if ($('f-undo')) $('f-undo').onclick = () => { delete fixes[h.sbl]; saveFixes(); sendFix(h.sbl, 'removed', {address: nameOf(h)}); applyFix(h); refreshMap(); closePanel(); showPopup(h); tell('Correction removed.'); };
 }
 
 /* ---------------------------------------------------------------------

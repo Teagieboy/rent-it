@@ -40,7 +40,10 @@ keep commits small with clear messages, and say what to check after each change.
 - Don't scrape Zillow, Realtor.com or other listing sites. Bedrooms come from the city, fixed by user corrections.
   Rent will come from a survey Teague is collecting from students.
 - Privacy: show owner names only for registered rentals or companies. Owner-occupied homes stay anonymous.
-- Corrections currently live in the visitor's browser (localStorage `rent-it-corrections`). A shared database is next.
+- Corrections live in the visitor's browser (localStorage `rent-it-corrections`) and a copy goes to Teague's private
+  Google Sheet via `scripts/corrections-sheet.gs` (Apps Script web app; its URL is `SHEET` in STEP 11, empty = off).
+  Copies wait in localStorage `rent-it-outbox` until sent. Teague reviews rows by hand; showing approved ones to
+  everyone is the next step.
 - Commits use the GitHub noreply email (already set in this repo's git config). Never commit secrets.
 - Keep the copy short. Users don't want to read.
 
