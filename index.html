@@ -815,16 +815,21 @@ async function showOwner(h, current) {
 
 /* ---------------------------------------------------------------------
    STEP 7. SEARCH
-   "45 Northrup Place" becomes number 45, street NORTHRUP, because the city
-   leaves off "Place". It also writes "West Winspear" as WINSPEAR WEST.
+   The city usually leaves off "Avenue", "Place" etc. ("140 Lisbon Avenue" is LISBON), but keeps a short
+   one where two streets share a name: NORTHRUP PL and NORTHRUP WEST. So try "NORTHRUP PL" first,
+   then "NORTHRUP". It also writes "West Winspear" as WINSPEAR WEST.
 --------------------------------------------------------------------- */
 function search(typed) {
   const text = typed.toUpperCase().replace(/[^A-Z0-9' ]/g, ' ').replace(/\s+/g, ' ').trim();
   const number = (text.match(/^\d+(?= )/) || [''])[0];
-  const street = text.slice(number.length).trim().replace(/ (AVENUE|AVE|AV|STREET|ST|PLACE|PL|ROAD|RD|DRIVE|DR|COURT|CT|PARKWAY|PKWY|BOULEVARD|BLVD|LANE|LN|TERRACE|TER)$/, '');
+  const ENDS = {AVENUE: 'AVE', AV: 'AVE', STREET: 'ST', PLACE: 'PL', ROAD: 'RD', DRIVE: 'DR', COURT: 'CT', PARKWAY: 'PKWY', BOULEVARD: 'BLVD', LANE: 'LN', TERRACE: 'TER', CIRCLE: 'CIR'};
+  const said = text.slice(number.length).trim(), end = said.match(/ (\w+)$/)?.[1];
+  const known = end && (ENDS[end] || (Object.values(ENDS).includes(end) && end));
+  const full = known ? said.replace(/\w+$/, known) : '', street = known ? said.replace(/ \w+$/, '') : said;
   if (street.length < 3) return tell('Type at least three letters of a street name.');
   const flip = street.replace(/^(NORTH|SOUTH|EAST|WEST) (.+)/, '$2 $1'), all = [...houses.values()];
-  const exact = all.filter(h => h.street === street || h.street === flip);
+  const named = full && all.filter(h => h.street === full);
+  const exact = named?.length ? named : all.filter(h => h.street === street || h.street === flip);
   const onStreet = exact.length ? exact : all.filter(h => h.street.startsWith(street) || h.street.startsWith(flip));
   if (!onStreet.length) return tell(`No “${typed.trim()}” on this map.`);
   closePanel();
