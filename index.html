@@ -171,8 +171,7 @@ details.insp .v{padding-left:12px}
     <h4>Bedrooms, at least</h4><div class="chips" id="beds"></div>
     <h4>Walk to South Campus, at most</h4><div class="chips" id="walk"></div>
     <h4>Rent per person</h4><div class="chips"><button disabled>Coming soon</button></div>
-    <h4>Condition</h4>
-    <label><input type="checkbox" id="safe"> No active safety violations</label>
+    <h4>Active violations</h4><div class="chips" id="clean"></div>
     <label><input type="checkbox" id="reg"> Registered rentals only</label>
     <div id="fcount" role="status"><b id="fnum"></b><button id="clear">Clear</button></div>
     <div id="rtools"><button id="rshow" aria-expanded="false" aria-controls="rlist">Show list</button><button id="rzoom">Zoom to results</button></div>
@@ -566,7 +565,7 @@ async function drawMap() {
   await new Promise((ok, fail) => { map.once('load', ok); setTimeout(() => fail(new Error('The street map took too long to load')), 30000); });
 }
 
-const shape = (h, geometry) => ({type: 'Feature', id: h.id, geometry, properties: {sbl: h.sbl, number: h.number, kind: h.kind, tier: h.tier, beds: h.beds, walk: h.walk, safety: h.safety}});
+const shape = (h, geometry) => ({type: 'Feature', id: h.id, geometry, properties: {sbl: h.sbl, number: h.number, kind: h.kind, tier: h.tier, beds: h.beds, walk: h.walk, safety: h.safety, open: h.open}});
 const spot = h => h.building ? h.building.middle : h.at;
 function houseData() {
   const all = [...houses.values()];
@@ -888,17 +887,17 @@ function walkTo(h) {
 
 // MAYBE is a dim green on purpose: houses we're less sure about should step back, not stand out
 const FOR = '#39d98a', MAYBE = '#1f5c3f', NOT = '#25282e', MISS = '#3d424b';
-const want = {beds: 0, walk: 0, safe: false, reg: false};
+const want = {beds: 0, walk: 0, clean: 0, reg: false};   // clean: 1 = no safety ones, 2 = none at all
 let mode = 'rent';                                     // 'rent' colors by rental or not, 'problems' by violations
 
-const fits = h => h.tier !== 'home' && (!want.beds || h.beds >= want.beds) && (!want.walk || h.walk <= want.walk) && (!want.safe || !h.safety) && (!want.reg || h.tier === 'rent');
+const fits = h => h.tier !== 'home' && (!want.beds || h.beds >= want.beds) && (!want.walk || h.walk <= want.walk) && (!want.clean || (want.clean === 1 ? !h.safety : !h.open)) && (!want.reg || h.tier === 'rent');
 
 function applyFilters() {
   // The same rule as fits(), written in the map's own language so it can color 15,000 houses at once
   const rules = [['!=', ['get', 'tier'], 'home']];
   if (want.beds) rules.push(['>=', ['get', 'beds'], want.beds]);
   if (want.walk) rules.push(['<=', ['get', 'walk'], want.walk]);
-  if (want.safe) rules.push(['!', ['get', 'safety']]);
+  if (want.clean) rules.push(want.clean === 1 ? ['!', ['get', 'safety']] : ['==', ['get', 'open'], 0]);
   if (want.reg) rules.push(['==', ['get', 'tier'], 'rent']);
   const look = mode === 'rent' ? ['match', ['get', 'tier'], 'rent', FOR, MAYBE] : ['match', ['get', 'kind'], ...Object.entries(COLORS).flat(), '#8e97a8'];
   const color = ['case', ['==', ['get', 'tier'], 'home'], NOT, ['all', ...rules], look, MISS];
@@ -938,10 +937,10 @@ function setUpFilters() {
   };
   chips('beds', [3, 4, 5, 6, 7, 8], 'beds', v => v + '+');
   chips('walk', [5, 10, 15, 20], 'walk', v => v + ' min');
-  $('safe').onchange = () => { want.safe = $('safe').checked; applyFilters(); };
+  chips('clean', [1, 2], 'clean', v => v === 1 ? 'No safety ones' : 'None at all');
   $('reg').onchange = () => { want.reg = $('reg').checked; applyFilters(); };
   $('clear').onclick = () => {
-    Object.assign(want, {beds: 0, walk: 0, safe: false, reg: false}); $('safe').checked = $('reg').checked = false;
+    Object.assign(want, {beds: 0, walk: 0, clean: 0, reg: false}); $('reg').checked = false;
     document.querySelectorAll('.chips [aria-pressed]').forEach(c => c.setAttribute('aria-pressed', false)); applyFilters();
   };
   $('ftop').onclick = () => { const shut = $('filters').classList.toggle('shut'); $('ftop').setAttribute('aria-expanded', !shut); };
