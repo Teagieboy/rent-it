@@ -4,7 +4,8 @@
 #
 # The snapshot (data/snapshot.json) is made here and published with the site.
 # It is never committed, so the repo doesn't grow by megabytes every night.
-# If the city or FEMA is down, the job fails and yesterday's site stays up.
+# If the city or FEMA is down, it reuses the snapshot already on the live site, so code changes
+# still go live; the data is just a day older. (It only fails if that copy can't be had either.)
 #
 # One-time setup: GitHub > Settings > Pages > Source: "GitHub Actions".
 name: Publish site with fresh data
@@ -38,7 +39,16 @@ jobs:
         with:
           node-version: 22
       - name: Ask the city and FEMA for fresh data
+        id: fresh
+        continue-on-error: true
         run: node scripts/make-snapshot.mjs
+      - name: City or FEMA down? Reuse the snapshot on the live site
+        if: steps.fresh.outcome == 'failure'
+        run: |
+          echo "::warning::Couldn't get fresh data, so this publish reuses the live site's snapshot."
+          mkdir -p data
+          curl -fsS --retry 3 -o data/snapshot.json https://teagieboy.github.io/rent-it/data/snapshot.json
+          node -e "const s = require('./data/snapshot.json'); if (!(s.city.properties.rows.length > 5000)) throw new Error('snapshot looks wrong'); console.log('Reusing the snapshot made', s.made)"
       - name: Gather the files the site needs
         run: |
           mkdir site
