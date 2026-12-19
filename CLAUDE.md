@@ -74,9 +74,9 @@ North Campus and most of Main Street between the campuses are in the Town of Amh
    hover lights the house, click opens its card, "Zoom to results" fits them all.
 3. DONE (Dec 2026): wording is "Rental" / "Maybe a rental" / "Not a rental: owner's home", counter says "rentals match".
    "Maybe" (1,491 houses) is now dim green #1f5c3f so the 4,684 registered rentals stand out. No nudge text (Teague's call).
-4. PARTLY DONE (Dec 2026): South Campus drawn from the CAMPUS outline (dashed edge, "UB South Campus" on its south
-   edge, addCampus in STEP 4). Opening view (home()) moved so campus shows at the top. House numbers at the
-   opening zoom: Teague deciding (trial = thinned-out numbers from zoom 15.9).
+4. DONE (Dec 2026): South Campus drawn from the CAMPUS outline (dashed edge, "UB South Campus" on its south
+   edge, addCampus in STEP 4). Opening view (home()) moved so campus shows at the top. House numbers stay
+   at zoom 16.7+ (Teague's call: one small zoom-in is enough; numbers at the opening view looked busy).
 5. Violation dates: "Closed <date>" shows the citation date, not the close date. Summarize per inspection
    ("14 problems found Jun 2025, all closed").
 6. Owner view zooms out to the whole city and the houses vanish. Add pins or halos.
