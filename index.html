@@ -1025,7 +1025,7 @@ function setUpResults() {
    STEP 11. CORRECTIONS FROM PEOPLE WHO KNOW THE HOUSE
    A correction changes the map in this browser right away, and a copy goes
    to Teague's Google Sheet (scripts/corrections-sheet.gs) to be checked.
-   Copies wait in an outbox until they're sent, so bad signal loses nothing.
+   Copies wait in an outbox until the Sheet answers "ok", so nothing is lost.
 --------------------------------------------------------------------- */
 const SHEET = 'https://script.google.com/macros/s/AKfycbxG_tyjGy9o_pByXOCukv_4pX56Jp8sXxHfwVtlEmtAnDJwFjnohGS5xLFCE2wK-tEL0Q/exec';               // the Google Sheet's Web app URL (ends in /exec); empty = keep corrections in this browser only
 const KEEP = 'rent-it-corrections', OUTBOX = 'rent-it-outbox';
@@ -1043,11 +1043,13 @@ function sendFix(sbl, action, entry = {}) {
 }
 async function flushOutbox() {
   for (const copy of outbox()) {
+    // Only the script's own answers mean it's done with this copy. Anything else (a sign-in page,
+    // Google down, no signal) keeps it in the outbox for the next visit.
     try {
-      // "no-cors": Google's reply can't be read from here, but if this doesn't throw, it arrived
-      await fetch(SHEET, {method: 'POST', mode: 'no-cors', body: JSON.stringify(copy)});
+      const answer = await (await fetch(SHEET, {method: 'POST', body: JSON.stringify(copy)})).text();
+      if (!['ok', 'already have it', 'bad', 'not json'].includes(answer.trim())) return;
       setOutbox(outbox().filter(c => c.id !== copy.id));
-    } catch { return; }                                        // offline: try again next visit
+    } catch { return; }
   }
 }
 flushOutbox();
