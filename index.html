@@ -156,8 +156,8 @@ details.insp .v{padding-left:12px}
 #fixform textarea{min-height:80px;resize:vertical}
 #cityform .drop{position:relative}#cityform .drop ul{position:absolute;left:0;right:0;top:100%;z-index:2;margin:4px 0 0;padding:4px;list-style:none;background:#1b1d22;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px #000;max-height:264px;overflow:auto}
 #cityform .drop li{padding:10px 10px 8px;border-radius:7px;cursor:pointer}#cityform .drop li[aria-selected=true],#cityform .drop li:hover{background:#2b2e35}#cityform .drop li span{color:var(--soft);font-size:13px;margin-left:6px}
-#cityform .tick{display:flex;align-items:center;gap:10px;font-weight:400;min-height:40px;margin-top:16px;cursor:pointer}#cityform #c-mail .soft{margin:6px 0 0;font-size:13px}
-#board{padding-left:24px;margin:6px 0}#board li{margin:6px 0}#board li b{float:right;font-variant-numeric:tabular-nums}#board .mine{color:var(--for)}#board+.soft{font-size:13px}#fixform fieldset{border:0;padding:0;margin:16px 0 0}#fixform legend{font-weight:600;padding:0}
+#c-bot{margin-top:14px}#c-bot:empty{display:none}#cityform .tick{display:flex;align-items:center;gap:10px;font-weight:400;min-height:40px;margin-top:16px;cursor:pointer}#cityform #c-mail .soft{margin:6px 0 0;font-size:13px}
+#board{padding-left:24px;margin:6px 0}#board li{margin:6px 0}#board li.soft{list-style:none;margin-left:-24px}#board li b{float:right;font-variant-numeric:tabular-nums}#board .yours{color:var(--for)}#board+.soft{font-size:13px}#fixform fieldset{border:0;padding:0;margin:16px 0 0}#fixform legend{font-weight:600;padding:0}
 #fixform fieldset label{display:inline-flex;align-items:center;gap:8px;margin:8px 16px 0 0;font-weight:400;min-height:32px}#fixform input[type=radio],#fixform input[type=checkbox],#cityform input[type=checkbox]{width:18px;height:18px;accent-color:#39d98a}
 .src{padding-left:20px;margin:6px 0}.src li{margin-bottom:6px}details{margin-top:20px;color:var(--soft);font-size:14px}summary{cursor:pointer;min-height:36px}
 #log{padding-left:22px}#log li{margin-bottom:14px}#log code{display:block;font-size:13px;overflow-wrap:anywhere}
@@ -219,6 +219,7 @@ details.insp .v{padding-left:12px}
       <div class="drop"><input id="c-college" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="c-colleges" maxlength="100"><ul id="c-colleges" role="listbox" hidden></ul></div>
       <label class="tick"><input type="checkbox" id="c-tell"> Email me when it launches there</label>
       <div id="c-mail" hidden><label for="c-email">Email</label><input id="c-email" type="email" maxlength="254" autocomplete="email" inputmode="email"><p class="soft">Only for this. Never shown or shared.</p></div>
+      <div id="c-bot"></div>
       <button class="more">Send</button>
     </form>
     <h3>Most requested</h3>
@@ -1271,9 +1272,30 @@ function dropdown(input, list, suggest, choose) {
   input.addEventListener('blur', () => { items = []; draw(); });
 }
 
+// Where requests go: the request-city program in Supabase (supabase/functions/request-city).
+// The Turnstile site key is public: it only lets this site show the bot check.
+const CITY_API = 'https://mxtugdqpacjgncekpasn.supabase.co/functions/v1/request-city';
+const TURNSTILE_KEY = '0x4AAAAAAG_ZEJ5ndj6_teYk';
+const remember = (name, make) => { try { return localStorage.getItem(name) || (localStorage.setItem(name, make()), localStorage.getItem(name)); } catch { return make(); } };
+const device = remember('rent-it-device', () => crypto.randomUUID());                 // one request per city per browser
+const asked = () => { try { return JSON.parse(localStorage.getItem('rent-it-asked')) || []; } catch { return []; } };
+
+// The bot check: Cloudflare's script loads only when the form opens, and shows itself only if it needs a click
+let botToken = null, botWidget = null;
+function startBotCheck() {
+  if (botWidget !== null) return;
+  botWidget = 'loading';
+  window.onTurnstileReady = () => { botWidget = turnstile.render('#c-bot', {sitekey: TURNSTILE_KEY, theme: 'dark', size: 'flexible', appearance: 'interaction-only',
+    callback: t => { botToken = t; }, 'expired-callback': () => { botToken = null; }, 'error-callback': () => { botToken = null; }}); };
+  const tag = document.createElement('script');
+  tag.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=onTurnstileReady'; tag.async = true;
+  tag.onerror = () => { botWidget = null; };
+  document.head.append(tag);
+}
+
 let cityReady = false;
 async function openCityForm() {
-  drawBoard();
+  drawBoard(); startBotCheck();
   if (cityReady) return; cityReady = true;
   let P; try { P = await loadPlaces(); } catch (problem) { PLACES = null; cityReady = false; return tell('Couldn’t load the city list. Try again in a minute.'); }
   dropdown($('c-place'), $('c-places'), async text => findPlaces(text, P).map(i => ({i, html: `${safe(placeName(P.places[i]))}<span>${safe(P.states[P.places[i][2]])}</span>`})),
@@ -1285,20 +1307,37 @@ async function openCityForm() {
     return P.colleges.filter(c => c[1] === pickedPlace && placeKey(c[0]).includes(k)).slice(0, 6).map(c => ({name: c[0], html: safe(c[0])}));
   }, it => { $('c-college').value = it.name; });
   $('c-tell').onchange = () => { $('c-mail').hidden = !$('c-tell').checked; if ($('c-tell').checked) $('c-email').focus(); };
-  $('cityform').onsubmit = e => {
+  $('cityform').onsubmit = async e => {
     e.preventDefault();
+    const send = $('cityform').querySelector('button.more');
+    if (send.disabled) return;
     if (pickedPlace == null) { $('c-place').focus(); return tell('Pick your city from the list.'); }
     const email = $('c-tell').checked ? $('c-email').value.trim() : '';
     if ($('c-tell').checked && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { $('c-email').focus(); return tell('Check your email address, or untick the box.'); }
-    tell(`Almost ready: requests for ${placeName(P.places[pickedPlace])} open soon.`);          // step 1: the form isn't connected yet
+    if (!botToken) return tell(botWidget === null ? 'Couldn’t load the bot check. Reload and try again.' : 'Checking you’re not a bot. Try again in a second.');
+    send.disabled = true; send.textContent = 'Sending…';
+    try {
+      const r = await fetch(CITY_API, {method: 'POST', headers: {'content-type': 'application/json'},
+        body: JSON.stringify({place_id: P.places[pickedPlace][0], college: $('c-college').value.trim(), email, device, token: botToken})});
+      const a = await r.json().catch(() => ({}));
+      if (!r.ok) return tell(a.error || 'Couldn’t send that. Try again in a minute.');
+      try { localStorage.setItem('rent-it-asked', JSON.stringify([...new Set([...asked(), P.places[pickedPlace][0]])])); } catch {}
+      tell(a.again ? `You already asked for ${a.place_name}. ${a.count} so far.` : `You’re #${a.count} for ${a.place_name}. Thanks!`);
+      $('c-email').value = ''; $('c-tell').checked = false; $('c-mail').hidden = true;
+      drawBoard();
+    } catch { tell('Couldn’t reach Rent it!. Check your connection and try again.'); }
+    finally { send.disabled = false; send.textContent = 'Send'; botToken = null; if (window.turnstile && typeof botWidget === 'string' && botWidget !== 'loading') turnstile.reset(botWidget); }
   };
 }
 
-// The leaderboard. Step 1 shows sample numbers so the look can be judged.
-function drawBoard() {
-  const sample = [['Ithaca, NY', 41], ['State College, PA', 33], ['Amherst, MA', 27], ['Syracuse, NY', 19], ['Rochester, NY', 12]];
-  $('board').innerHTML = sample.map(([name, n]) => `<li>${safe(name)} <b>${n}</b></li>`).join('');
-  $('board').insertAdjacentHTML('afterend', $('board').nextElementSibling?.classList.contains('soft') ? '' : '<p class="soft">Sample numbers for now.</p>');
+// The "Most requested" list: city names and counts from request-city, with your cities in green
+async function drawBoard() {
+  try {
+    const r = await fetch(CITY_API); if (!r.ok) throw new Error('error ' + r.status);
+    const top = await r.json(), mine = asked();
+    $('board').innerHTML = top.length ? top.map(c => `<li${mine.includes(c.place_id) ? ' class="yours"' : ''}>${safe(c.place_name)} <b>${c.requests}</b></li>`).join('')
+      : '<li class="soft">No requests yet. Be the first.</li>';
+  } catch { $('board').innerHTML = '<li class="soft">Couldn’t load the list right now.</li>'; }
 }
 
 // Where the map opens: the student streets west of Main with South Campus in view.
