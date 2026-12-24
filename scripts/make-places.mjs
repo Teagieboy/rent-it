@@ -98,7 +98,7 @@ const list = [...places.values()].sort((a, b) => b.pop - a.pop || (count.get(b) 
 const at = new Map(list.map((p, i) => [p, i]));
 colleges.sort((a, b) => at.get(a.place) - at.get(b.place) || b.size - a.size || a.name.localeCompare(b.name));
 
-const out = {made: new Date().toISOString().slice(0, 10), sources: [CENSUS, COLLEGES],
+const out = {made: new Date().toISOString().slice(0, 10), sources: [CENSUS, COLLEGES], states: STATES,
   places: list.map(p => [p.id, p.name, p.st, p.pop]), colleges: colleges.map(c => [c.name, at.get(c.place)])};
 mkdirSync('assets', {recursive: true});
 writeFileSync('assets/places.json', JSON.stringify(out));

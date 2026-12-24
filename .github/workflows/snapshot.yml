@@ -55,7 +55,7 @@ jobs:
         run: |
           mkdir site
           cp index.html *.svg *.png site/
-          cp -r data site/
+          cp -r data assets site/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

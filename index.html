@@ -56,6 +56,7 @@ a{color:#9cc8ff}.soft{color:var(--soft)}
 @keyframes breathe{50%{transform:scale(1.025)}}
 #intro.gone #name{animation:none;transform:scale(16);opacity:0;transition:transform 1.3s cubic-bezier(.6,0,.9,.4),opacity .55s .65s}
 #fine{max-width:52ch;margin:28px 22px 0;text-align:center;font-size:14px;line-height:1.55;color:var(--soft);opacity:0;transition:opacity .8s .3s}#name.show ~ #fine{opacity:1}#intro.gone #fine{opacity:0;transition-delay:0s}
+#ask{opacity:0;pointer-events:none;margin-top:6px;padding:8px;color:#9cc8ff;transition:opacity .6s}#ask.show{opacity:1;pointer-events:auto}#intro.gone #ask{opacity:0}
 #hint{height:26px;margin:16px 20px 0;text-align:center;color:var(--soft);opacity:0;transition:opacity .6s}#hint.show{opacity:1}#intro.gone #hint{opacity:0}
 
 /* things floating over the map */
@@ -133,7 +134,7 @@ a{color:#9cc8ff}.soft{color:var(--soft)}
 
 /* side panel (a bottom sheet on phones) */
 #panel{position:absolute;top:66px;left:16px;bottom:16px;width:min(410px,calc(100% - 32px));background:var(--box);border:1px solid var(--line);border-radius:18px;padding:18px 22px 28px;overflow:auto;z-index:4;box-shadow:0 10px 50px #000}
-#panel[hidden],#how[hidden],#detail[hidden]{display:none}
+#panel[hidden],#how[hidden],#city[hidden],#detail[hidden]{display:none}
 #panel h2{font-size:28px;line-height:1.1;margin:4px 50px 4px 0}#panel h3{font-size:18px;margin:26px 0 6px}
 #close{position:sticky;top:0;float:right;width:44px;height:44px;border:0;border-radius:50%;background:#2b2e35;font-size:24px;line-height:1;cursor:pointer}
 .facts{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:16px 0;padding:14px 0;border-block:1px solid var(--line);font-size:14px;color:var(--soft)}
@@ -150,10 +151,14 @@ details.insp .v{padding-left:12px}
 .kinds{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px}
 .note{font-size:14px;color:var(--soft);border-top:1px solid var(--line);padding-top:12px;margin-top:22px}
 .pick{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;min-height:46px;padding:4px 0;border:0;border-top:1px solid var(--line);background:none;text-align:left;cursor:pointer}
-#fixform label{display:block;margin-top:14px;font-weight:600}#fixform .soft{font-weight:400}
-#fixform input:not([type=radio]):not([type=checkbox]),#fixform select,#fixform textarea{display:block;width:100%;min-height:44px;margin-top:6px;padding:10px 12px 8px;border:1px solid var(--line);border-radius:10px;background:#1b1d22;color:var(--ink);font:16px Overpass,system-ui,sans-serif}
-#fixform textarea{min-height:80px;resize:vertical}#fixform fieldset{border:0;padding:0;margin:16px 0 0}#fixform legend{font-weight:600;padding:0}
-#fixform fieldset label{display:inline-flex;align-items:center;gap:8px;margin:8px 16px 0 0;font-weight:400;min-height:32px}#fixform input[type=radio],#fixform input[type=checkbox]{width:18px;height:18px;accent-color:#39d98a}
+#fixform label,#cityform label{display:block;margin-top:14px;font-weight:600}#fixform .soft{font-weight:400}
+#fixform input:not([type=radio]):not([type=checkbox]),#fixform select,#fixform textarea,#cityform input:not([type=checkbox]){display:block;width:100%;min-height:44px;margin-top:6px;padding:10px 12px 8px;border:1px solid var(--line);border-radius:10px;background:#1b1d22;color:var(--ink);font:16px Overpass,system-ui,sans-serif}
+#fixform textarea{min-height:80px;resize:vertical}
+#cityform .drop{position:relative}#cityform .drop ul{position:absolute;left:0;right:0;top:100%;z-index:2;margin:4px 0 0;padding:4px;list-style:none;background:#1b1d22;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px #000;max-height:264px;overflow:auto}
+#cityform .drop li{padding:10px 10px 8px;border-radius:7px;cursor:pointer}#cityform .drop li[aria-selected=true],#cityform .drop li:hover{background:#2b2e35}#cityform .drop li span{color:var(--soft);font-size:13px;margin-left:6px}
+#cityform .tick{display:flex;align-items:center;gap:10px;font-weight:400;min-height:40px;margin-top:16px;cursor:pointer}#cityform #c-mail .soft{margin:6px 0 0;font-size:13px}
+#board{padding-left:24px;margin:6px 0}#board li{margin:6px 0}#board li b{float:right;font-variant-numeric:tabular-nums}#board .mine{color:var(--for)}#board+.soft{font-size:13px}#fixform fieldset{border:0;padding:0;margin:16px 0 0}#fixform legend{font-weight:600;padding:0}
+#fixform fieldset label{display:inline-flex;align-items:center;gap:8px;margin:8px 16px 0 0;font-weight:400;min-height:32px}#fixform input[type=radio],#fixform input[type=checkbox],#cityform input[type=checkbox]{width:18px;height:18px;accent-color:#39d98a}
 .src{padding-left:20px;margin:6px 0}.src li{margin-bottom:6px}details{margin-top:20px;color:var(--soft);font-size:14px}summary{cursor:pointer;min-height:36px}
 #log{padding-left:22px}#log li{margin-bottom:14px}#log code{display:block;font-size:13px;overflow-wrap:anywhere}
 @media(max-width:700px){#logo{top:12px;left:12px;padding:6px 9px 4px}#logo img{width:92px}#form{width:calc(100% - 136px);right:12px;top:12px}#filters{top:90px;right:12px;left:12px;width:auto;max-height:calc(100% - 250px)}
@@ -204,8 +209,24 @@ details.insp .v{padding-left:12px}
 <aside id="panel" aria-label="Details" hidden>
   <button id="close" aria-label="Close">×</button>
   <div id="detail"></div>
+  <div id="city" hidden>
+    <h2>Rent it! in your city?</h2>
+    <p class="soft">Tell us where. The city with the most requests is next.</p>
+    <form id="cityform" autocomplete="off" novalidate>
+      <label for="c-place">City</label>
+      <div class="drop"><input id="c-place" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="c-places" placeholder="Ithaca, NY" maxlength="80"><ul id="c-places" role="listbox" hidden></ul></div>
+      <label for="c-college">College <span class="soft">(optional)</span></label>
+      <div class="drop"><input id="c-college" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="c-colleges" maxlength="100"><ul id="c-colleges" role="listbox" hidden></ul></div>
+      <label class="tick"><input type="checkbox" id="c-tell"> Email me when it launches there</label>
+      <div id="c-mail" hidden><label for="c-email">Email</label><input id="c-email" type="email" maxlength="254" autocomplete="email" inputmode="email"><p class="soft">Only for this. Never shown or shared.</p></div>
+      <button class="more">Send</button>
+    </form>
+    <h3>Most requested</h3>
+    <ol id="board"></ol>
+  </div>
   <div id="how" hidden>
     <h2>How it works</h2>
+    <p><a href="#city">Want Rent it! in your city?</a></p>
     <p>Rent it! links three City of Buffalo datasets by each property’s parcel ID, then matches every address to its building outline.</p>
     <h3>Sources</h3>
     <ul class="src">
@@ -227,7 +248,7 @@ details.insp .v{padding-left:12px}
     <ol id="log"></ol></details>
   </div>
 </aside>
-<div id="intro"><button id="name" aria-label="Rent it! Loading" disabled></button><p id="fine">Built from City of Buffalo public records and FEMA building outlines. Some details may be outdated or wrong, so check with the landlord or the city before you sign. See a mistake? Click the house to correct it.</p><p id="hint" role="status"></p></div>
+<div id="intro"><button id="name" aria-label="Rent it! Loading" disabled></button><p id="fine">Built from City of Buffalo public records and FEMA building outlines. Some details may be outdated or wrong, so check with the landlord or the city before you sign. See a mistake? Click the house to correct it.</p><p id="hint" role="status"></p><a id="ask" href="#city">Want Rent it! in your city?</a></div>
 
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
@@ -872,7 +893,7 @@ $('form').onsubmit = e => { e.preventDefault(); if (entered) search($('box').val
 /* ---------------------------------------------------------------------
    STEP 8. DECIDE WHICH SIDE PANEL TO SHOW
    The part of the web address after # says what's open, so the browser's
-   Back button works:  #h=parcel (house)   #o=parcel (owner)   #how
+   Back button works:  #h=parcel (house)   #o=parcel (owner)   #how   #city (ask for your city)
 --------------------------------------------------------------------- */
 let visit = 0;
 function closePanel() { if (location.hash) history.pushState(null, '', location.pathname + location.search); showPanel(); }
@@ -883,9 +904,11 @@ addEventListener('popstate', showPanel);
 async function showPanel() {
   const mine = ++visit, [what, id] = location.hash.slice(1).split('='), h = houses.get(id);
   const wantsHouse = (what === 'h' || what === 'o') && h && h.tier !== 'home', wantsFix = what === 'c' && h;
-  if (wantsHouse || wantsFix || what === 'how') $('card').hidden = true;
-  $('panel').hidden = !(wantsHouse || wantsFix || what === 'how');
-  $('how').hidden = what !== 'how'; $('detail').hidden = what === 'how';
+  const page = what === 'how' || what === 'city';                       // panels that aren't about one house
+  if (wantsHouse || wantsFix || page) $('card').hidden = true;
+  $('panel').hidden = !(wantsHouse || wantsFix || page);
+  $('how').hidden = what !== 'how'; $('city').hidden = what !== 'city'; $('detail').hidden = page;
+  if (what === 'city') openCityForm();
   $('panel').scrollTop = 0;
   document.body.classList.toggle('busy', !$('panel').hidden);
   document.body.classList.toggle('owner', what === 'o' && !$('panel').hidden);
@@ -1193,6 +1216,91 @@ function fillName(finished) {
   tick();
 }
 
+/* ---------------------------------------------------------------------
+   STEP 14. "WANT RENT IT! IN YOUR CITY?"
+   Students in other college towns ask for Rent it! there. The city list
+   (assets/places.json, built by scripts/make-places.mjs) loads only when
+   the form opens. Everyone picks from the list, so "buffalo ny" and
+   "Buffalo, New York" both land on one city: NY:buffalo.
+--------------------------------------------------------------------- */
+// The same rule as scripts/make-places.mjs uses for place ids (keep the two copies the same)
+const placeKey = name => name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/&/g, ' and ').replace(/['’.]/g, '')
+  .replace(/[^a-z0-9]+/g, ' ').trim().split(' ').map(w => ({st: 'saint', ste: 'sainte', ft: 'fort', mt: 'mount'})[w] || w).join(' ');
+let PLACES = null, pickedPlace = null;
+const loadPlaces = () => PLACES ||= fetch('assets/places.json').then(r => { if (!r.ok) throw new Error('error ' + r.status); return r.json(); }).then(d => {
+  const stateWords = Object.entries(d.states).flatMap(([abbr, name]) => [[placeKey(name), abbr], [abbr.toLowerCase(), abbr]]).sort((a, b) => b[0].length - a[0].length);
+  return {...d, stateWords, keys: d.places.map(p => p[0].slice(3))};
+});
+
+// "buffalo new york" → {name: 'buffalo', st: 'NY'}. A state on its own ("new york") stays a city name.
+function readPlace(text, P) {
+  const k = placeKey(text);
+  for (const [words, abbr] of P.stateWords) if (k.endsWith(' ' + words) && k.length > words.length + 1) return {name: k.slice(0, -words.length - 1), st: abbr};
+  return {name: k, st: null};
+}
+function findPlaces(text, P) {
+  const {name, st} = readPlace(text, P);
+  if (name.length < 2) return [];
+  const exact = [], starts = [];                              // the list is biggest first, so each group stays biggest first
+  for (let i = 0; i < P.places.length && starts.length < 40; i++) {
+    if (st && P.places[i][2] !== st) continue;
+    if (P.keys[i] === name) exact.push(i); else if (P.keys[i].startsWith(name)) starts.push(i);
+  }
+  return [...exact, ...starts].slice(0, 6);
+}
+const placeName = p => p[1] + ', ' + p[2];
+
+// One small dropdown helper for both boxes: arrow keys, Enter, Escape, tap
+function dropdown(input, list, suggest, choose) {
+  let items = [], at = -1;
+  const draw = () => {
+    list.innerHTML = items.map((it, i) => `<li role="option" id="${list.id}-${i}" aria-selected="${i === at}">${it.html}</li>`).join('');
+    list.hidden = !items.length; input.setAttribute('aria-expanded', !list.hidden);
+    input.setAttribute('aria-activedescendant', at >= 0 ? `${list.id}-${at}` : '');
+  };
+  const pick = i => { if (items[i]) { choose(items[i]); items = []; at = -1; draw(); } };
+  const refresh = async () => { items = await suggest(input.value); at = items.length ? 0 : -1; draw(); };
+  input.addEventListener('input', refresh);
+  input.addEventListener('focus', refresh);
+  input.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (items.length) { at = (at + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length; draw(); } }
+    else if (e.key === 'Enter' && !list.hidden) { e.preventDefault(); pick(at); }
+    else if (e.key === 'Escape' && !list.hidden) { e.stopPropagation(); items = []; draw(); }
+  });
+  list.addEventListener('mousedown', e => { e.preventDefault(); pick(+e.target.closest('li')?.id.split('-').pop()); });   // before the box loses focus
+  input.addEventListener('blur', () => { items = []; draw(); });
+}
+
+let cityReady = false;
+async function openCityForm() {
+  drawBoard();
+  if (cityReady) return; cityReady = true;
+  let P; try { P = await loadPlaces(); } catch (problem) { PLACES = null; cityReady = false; return tell('Couldn’t load the city list. Try again in a minute.'); }
+  dropdown($('c-place'), $('c-places'), async text => findPlaces(text, P).map(i => ({i, html: `${safe(placeName(P.places[i]))}<span>${safe(P.states[P.places[i][2]])}</span>`})),
+    it => { pickedPlace = it.i; $('c-place').value = placeName(P.places[it.i]); $('c-college').focus(); });
+  $('c-place').addEventListener('input', () => { pickedPlace = null; });                // typing again means picking again
+  dropdown($('c-college'), $('c-colleges'), async text => {
+    if (pickedPlace == null) return [];
+    const k = placeKey(text);
+    return P.colleges.filter(c => c[1] === pickedPlace && placeKey(c[0]).includes(k)).slice(0, 6).map(c => ({name: c[0], html: safe(c[0])}));
+  }, it => { $('c-college').value = it.name; });
+  $('c-tell').onchange = () => { $('c-mail').hidden = !$('c-tell').checked; if ($('c-tell').checked) $('c-email').focus(); };
+  $('cityform').onsubmit = e => {
+    e.preventDefault();
+    if (pickedPlace == null) { $('c-place').focus(); return tell('Pick your city from the list.'); }
+    const email = $('c-tell').checked ? $('c-email').value.trim() : '';
+    if ($('c-tell').checked && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { $('c-email').focus(); return tell('Check your email address, or untick the box.'); }
+    tell(`Almost ready: requests for ${placeName(P.places[pickedPlace])} open soon.`);          // step 1: the form isn't connected yet
+  };
+}
+
+// The leaderboard. Step 1 shows sample numbers so the look can be judged.
+function drawBoard() {
+  const sample = [['Ithaca, NY', 41], ['State College, PA', 33], ['Amherst, MA', 27], ['Syracuse, NY', 19], ['Rochester, NY', 12]];
+  $('board').innerHTML = sample.map(([name, n]) => `<li>${safe(name)} <b>${n}</b></li>`).join('');
+  $('board').insertAdjacentHTML('afterend', $('board').nextElementSibling?.classList.contains('soft') ? '' : '<p class="soft">Sample numbers for now.</p>');
+}
+
 // Where the map opens: the student streets west of Main with South Campus in view.
 // On a computer the filter box covers the right side, so aim a little east
 // (0.0016° is about half the filter box's width at this zoom) to keep this spot in the open part.
@@ -1210,7 +1318,7 @@ function diveIn() {
   map.flyTo({...home(), duration: calm ? 0 : 3400, curve: 1.3});
   showPanel();
   let seen; try { seen = localStorage.getItem('rent-it-helped'); } catch {}
-  if (!seen) setTimeout(showHelp, calm ? 300 : 3600);                     // first time here: once the map has landed
+  if (!seen && !location.hash) setTimeout(showHelp, calm ? 300 : 3600);   // first time here: once the map has landed
 }
 
 (async function start() {
@@ -1234,6 +1342,7 @@ function diveIn() {
     await full;
     const name = $('name'); name.disabled = false; name.classList.add('ready'); name.setAttribute('aria-label', 'Rent it! Open the map'); name.onclick = diveIn; name.focus({preventScroll: true});
     $('hint').textContent = 'Click the logo'; $('hint').classList.add('show');
+    $('ask').classList.add('show'); $('ask').onclick = e => { e.preventDefault(); history.replaceState(null, '', '#city'); diveIn(); };
   } catch (problem) {
     $('hint').style.height = 'auto'; $('hint').classList.add('show');
     $('hint').textContent = 'Couldn’t load the map. If this is a preview, download the file and open it in your browser. Details: ' + problem.message;
