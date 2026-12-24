@@ -134,6 +134,7 @@ a{color:#9cc8ff}.soft{color:var(--soft)}
 
 /* side panel (a bottom sheet on phones) */
 #panel{position:absolute;top:66px;left:16px;bottom:16px;width:min(410px,calc(100% - 32px));background:var(--box);border:1px solid var(--line);border-radius:18px;padding:18px 22px 28px;overflow:auto;z-index:4;box-shadow:0 10px 50px #000}
+#detail .mailing{margin:8px 0 0;line-height:1.45}#detail .state{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;margin:8px 0 0}#detail .copy{background:none;border:1px solid var(--line);border-radius:8px;color:var(--ink);font:inherit;font-size:14px;padding:5px 10px 3px;cursor:pointer}#detail .copy:hover{border-color:var(--soft)}
 #panel[hidden],#how[hidden],#city[hidden],#detail[hidden]{display:none}
 #panel h2{font-size:28px;line-height:1.1;margin:4px 50px 4px 0}#panel h3{font-size:18px;margin:26px 0 6px}
 #close{position:sticky;top:0;float:right;width:44px;height:44px;border:0;border-radius:50%;background:#2b2e35;font-size:24px;line-height:1;cursor:pointer}
@@ -759,6 +760,18 @@ async function findOwner(h) {
   const [row] = await ask(PROPERTIES, {$select: 'owner1', $where: `sbl=${quoted(h.sbl)}${onlyCompanies}`, $limit: 1}, 'Looked for the owner, only if it’s a rental or a company.');
   return row && (h.rental || isCompany(row.owner1)) ? row.owner1 : null;
 }
+// COMPANIES ONLY: where the city mails the tax bill. Mailing lines 1 and 2 are left out on purpose:
+// they hold "C/O" a person's name or "ATTN" lines. People who own rentals never get an address shown.
+async function findMailing(h) {
+  const [row] = await ask(PROPERTIES, {$select: 'mail3,mail4,mail_zipcode', $where: `sbl=${quoted(h.sbl)}`, $limit: 1}, 'Got where the company’s tax bill is mailed.');
+  if (!row?.mail3) return null;
+  const [city, state] = String(row.mail4 || '').split(/,\s*/);
+  return [title(row.mail3).replace(/\bPo Box\b/, 'PO Box'), title(city) + (state ? ', ' + state.toUpperCase() : '') + (row.mail_zipcode ? ' ' + row.mail_zipcode : '')].filter(x => x.trim()).join(', ');
+}
+const companyInfo = (owner, mailing) => `${mailing ? `<p class="mailing"><span class="soft">Tax bills go to</span><br>${safe(mailing)}</p>` : ''}
+  <p class="state"><a href="https://apps.dos.ny.gov/publicInquiry/" target="_blank" rel="noopener">Look it up with NY State</a><button class="copy" data-name="${safe(owner)}">Copy name</button></p>`;
+const wireCopy = root => root.querySelectorAll('.copy').forEach(b => b.onclick = () => navigator.clipboard.writeText(b.dataset.name)
+  .then(() => tell('Copied. Paste it into the state’s search.'), () => tell('Couldn’t copy. Select the name and copy it.')));
 const caution = `<p class="note">From City of Buffalo records. “Active” means the city hasn’t closed it yet, which can include problems already fixed.</p>`;
 
 // VIOLATIONS, ONE INSPECTION AT A TIME. The city gives each visit a case number,
@@ -799,17 +812,19 @@ async function showHouse(h, current) {
     ask(PROPERTIES, {$select: 'prop_class_description,year_built', $where: `sbl=${quoted(h.sbl)}`, $limit: 1}, 'Got the building facts for one house.'),
     ask(VIOLATIONS, {$select: 'date,status,description,comments,case_number,case_type', $where: `sbl in (${list(h.sbls)})`, $order: 'date DESC', $limit: 500}, 'Got every violation at one house.'),
     findOwner(h)]);
+  const mailing = owner && isCompany(owner) ? await findMailing(h).catch(() => null) : null;
   if (!current()) return;
   const f = facts[0] || {}, open = violations.filter(v => v.status === 'ACTIVE').length;
   $('detail').innerHTML = `<h2>${safe(nameOf(h))}</h2><span class="soft">${safe(h.area)} · ${safe(title(f.prop_class_description))}</span>
     <div class="facts"><div><b>${open}</b>marked active</div><div><b>${violations.length - open}</b>closed</div>
       <div><b>${+f.year_built ? safe(f.year_built) : 'Unknown'}</b>year built</div><div><b>${!h.rental ? 'Not listed' : expired(h) ? 'Expired' : 'Yes'}</b>${rentalWords(h)}</div></div>
     <h3>Owner on the 2026 tax roll</h3>
-    ${owner ? `<b>${safe(owner)}</b><button class="more" id="others">Show this owner’s houses on the map</button>`
-            : h.sbls.length > 1 ? `<p>${h.sbls.length} units here, each with its own owner.</p>` : '<p>Hidden for privacy.</p>'}
+    ${owner ? `<b>${safe(owner)}</b>${isCompany(owner) ? companyInfo(owner, mailing) : ''}<button class="more" id="others">Show this owner’s houses on the map</button>`
+            : h.sbls.length > 1 ? `<p>${h.sbls.length} units here, each with its own owner.</p>` : '<p>Owned by a private landlord. <span class="soft">Name hidden for privacy.</span></p>'}
     <p>${findListing(h)}</p>${violations.length ? '' : '<h3>No violations on record</h3><p>None written up since 2016. That’s not the same as passing an inspection.</p>'}
     ${violations.length ? inspections(violations) : ''}${caution}`;
   if (owner) $('others').onclick = () => { location.hash = 'o=' + h.sbl; };
+  wireCopy($('detail'));
 }
 
 /* ---------------------------------------------------------------------
@@ -836,6 +851,7 @@ async function showOwner(h, current) {
   const owner = await findOwner(h);
   if (!current()) return;
   if (!owner) { $('detail').innerHTML = '<h2>Owner hidden</h2><p>This may be someone’s own home.</p>'; return; }
+  const mailing = isCompany(owner) ? findMailing(h).catch(() => null) : null;
   let ids = (await ask(PROPERTIES, {$select: 'sbl', $where: `owner1=${quoted(owner)} AND property_class_code between '200' and '499'`, $limit: 1000}, 'Found every property in Buffalo under that exact name.')).map(r => r.sbl);
   if (!isCompany(owner)) {                // for a person, keep registered rentals only
     const keep = new Set();
@@ -845,10 +861,13 @@ async function showOwner(h, current) {
   if (!current()) return;
   const shown = [...new Set(ids.map(id => houseOf.get(id)).filter(Boolean))].sort((a, b) => RANK.indexOf(a.kind) - RANK.indexOf(b.kind) || b.open - a.open || a.street.localeCompare(b.street) || a.number - b.number);
   const away = ids.length - shown.length, active = shown.filter(x => x.open).length;
-  $('detail').innerHTML = `<h2>${safe(owner)}</h2>
+  const company = isCompany(owner) ? companyInfo(owner, await mailing) : '';
+  if (!current()) return;
+  $('detail').innerHTML = `<h2>${safe(owner)}</h2>${company}
     <p><b>${shown.length} on this map</b>, ${active} with a violation marked active.${away ? ` Another ${away} elsewhere in Buffalo.` : ''}</p>
     ${shown.map(x => `<button class="pick" data-id="${safe(x.sbl)}"><span>${safe(nameOf(x))}</span><span class="tag ${x.kind}">${x.open ? x.open + ' active' : x.closed ? x.closed + ' closed' : 'none'}</span></button>`).join('')}
     <p>${isCompany(owner) ? 'Landlords often use more than one company, so there may be more.' : 'Registered rentals only. Different people can share a name.'}</p>${caution}`;
+  wireCopy($('detail'));
   $('detail').querySelectorAll('.pick').forEach(b => {
     const x = houses.get(b.dataset.id);
     b.onclick = () => { flyTo(x); outline(x); };
