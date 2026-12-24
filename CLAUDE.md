@@ -96,6 +96,8 @@ North Campus and most of Main Street between the campuses are in the Town of Amh
 10. DONE (Dec 2026): credits sit in the corner under the zoom buttons (ⓘ on phones); rentals that don't match
     are hollow grey outlines (owner homes stay solid); bus stops bigger; on phones the key folds to one row
     with a "Key" button (58 px instead of 211) and the zoom buttons are hidden (pinch to zoom, Teague's call).
+11. DONE (Dec 2026): "?" button at the end of the key's top row opens a "How to use Rent it!" card (#help):
+    4 short lines + "Got it" / "How it works". Opens by itself once per device on first entry (localStorage `rent-it-helped`).
 Ideas to stand out later: landlord report card, group/roommate mode, walk-time zones, "public records, not ads".
 
 ## Coverage plan (decided Dec 2026)
