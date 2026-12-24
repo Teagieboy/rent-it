@@ -7,15 +7,18 @@
 // internet address, the city and college are on the list. Then it saves (one per browser per city).
 //
 // Secrets (Edge Functions → Secrets): TURNSTILE_SECRET (required), HASH_SALT (optional).
-// SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are filled in by Supabase.
+// SUPABASE_URL and the project's secret key are filled in by Supabase (new projects: SUPABASE_SECRET_KEYS,
+// older ones: SUPABASE_SERVICE_ROLE_KEY). Problems are written to the function's Logs tab in Supabase.
 import {createClient} from 'npm:@supabase/supabase-js@2';
 
 const PLACES_URL = Deno.env.get('PLACES_URL') || 'https://teagieboy.github.io/rent-it/assets/places.json';
 const SITES = [/^https:\/\/teagieboy\.github\.io$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];   // add your own domain here
 const PER_HOUR = 5, PER_DAY = 20;
 
-const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {auth: {persistSession: false}});
-const salt = Deno.env.get('HASH_SALT') || Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+const newKeys = (() => { try { return Object.values(JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}')) as string[]; } catch { return []; } })();
+const KEY = newKeys[0] || Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
+const db = createClient(Deno.env.get('SUPABASE_URL')!, KEY, {auth: {persistSession: false}});
+const salt = Deno.env.get('HASH_SALT') || KEY;
 
 // The city list, fetched once and kept while the function stays warm
 let places: Promise<{name: Map<string, string>, colleges: Map<string, Set<string>>}> | null = null;
@@ -55,18 +58,18 @@ Deno.serve(async req => {
   const ip = (req.headers.get('x-forwarded-for') || '').split(',')[0].trim();
   const check = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {method: 'POST',
     body: new URLSearchParams({secret: Deno.env.get('TURNSTILE_SECRET') || '', response: token, ...(ip ? {remoteip: ip} : {})})})
-    .then(r => r.json()).catch(() => ({success: false}));
-  if (!check.success) return no('bot check failed', 403);
+    .then(r => r.json()).catch(() => ({success: false, 'error-codes': ['unreachable']}));
+  if (!check.success) { console.error('bot check failed', check['error-codes']); return no('bot check failed: ' + (check['error-codes'] || []).join(' '), 403); }
 
   // 2. Rate limit by scrambled internet address
   const ipHash = await hash('ip:' + ip);
   const since = (ms: number) => db.from('city_requests').select('id', {count: 'exact', head: true}).eq('ip_hash', ipHash).gte('created_at', new Date(Date.now() - ms).toISOString());
   const [hour, day] = await Promise.all([since(3600e3), since(86400e3)]);
-  if (hour.error || day.error) return no('database trouble', 500);
+  if (hour.error || day.error) { console.error('count failed', hour.error || day.error, KEY ? 'key set' : 'NO KEY'); return no('database trouble 1', 500); }
   if ((hour.count ?? 0) >= PER_HOUR || (day.count ?? 0) >= PER_DAY) return no('too many requests, try later', 429);
 
   // 3. The city must be on the list; a college must belong to that city (otherwise it's dropped)
-  let list; try { list = await loadPlaces(); } catch { return no('city list unavailable', 503); }
+  let list; try { list = await loadPlaces(); } catch (e) { console.error('city list', e); return no('city list unavailable', 503); }
   const placeName = list.name.get(place);
   if (!placeName) return no('unknown city');
   const college = list.colleges.get(place)?.has(text(d.college, 150)) ? text(d.college, 150) : null;
@@ -76,9 +79,9 @@ Deno.serve(async req => {
     email: email || null, wants_updates: !!email, consent_at: email ? new Date().toISOString() : null,
     device_hash: await hash('device:' + device), ip_hash: ipHash});
   const already = saved.error?.code === '23505';                    // unique: they asked for this city before
-  if (saved.error && !already) return no('database trouble', 500);
+  if (saved.error && !already) { console.error('insert failed', saved.error); return no('database trouble 2', 500); }
 
   const rank = await db.rpc('city_rank', {p: place});
-  if (rank.error) return no('database trouble', 500);
+  if (rank.error) { console.error('rank failed', rank.error); return no('database trouble 3', 500); }
   return answer({ok: true, place: placeName, requests: rank.data[0].requests, rank: rank.data[0].rank, ...(already ? {already: true} : {})});
 });

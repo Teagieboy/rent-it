@@ -1284,15 +1284,19 @@ const device = remember('rent-it-device', () => crypto.randomUUID());           
 const asked = () => { try { return JSON.parse(localStorage.getItem('rent-it-asked')) || []; } catch { return []; } };
 
 // The bot check: Cloudflare's script loads only when the form opens, and shows itself only if it needs a click
-let botToken = null, botWidget = null;
+// Send waits for it (up to 20 s) instead of asking people to try again.
+let botToken = null, botWidget = null, botError = null, botWaiting = [];
+const botDone = t => { botToken = t; botWaiting.splice(0).forEach(ok => ok(t)); };
+const waitForBot = ms => botToken ? Promise.resolve(botToken) : new Promise(ok => { botWaiting.push(ok); setTimeout(() => ok(botToken), ms); });
 function startBotCheck() {
   if (botWidget !== null) return;
   botWidget = 'loading';
   window.onTurnstileReady = () => { botWidget = turnstile.render('#c-bot', {sitekey: TURNSTILE_KEY, theme: 'dark', size: 'flexible', appearance: 'interaction-only',
-    callback: t => { botToken = t; }, 'expired-callback': () => { botToken = null; }, 'error-callback': () => { botToken = null; }}); };
+    callback: t => { botError = null; botDone(t); }, 'expired-callback': () => { botToken = null; },
+    'error-callback': code => { botToken = null; botError = code; }}); };     // Cloudflare retries by itself; the code shows if Send gives up
   const tag = document.createElement('script');
   tag.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=onTurnstileReady'; tag.async = true;
-  tag.onerror = () => { botWidget = null; };
+  tag.onerror = () => { botWidget = null; botError = 'script'; botDone(null); };
   document.head.append(tag);
 }
 
@@ -1302,7 +1306,7 @@ async function openCityForm() {
   if (cityReady) return; cityReady = true;
   let P; try { P = await loadPlaces(); } catch (problem) { PLACES = null; cityReady = false; return tell('Couldn’t load the city list. Try again in a minute.'); }
   dropdown($('c-place'), $('c-places'), async text => findPlaces(text, P).map(i => ({i, html: `${safe(placeName(P.places[i]))}<span>${safe(P.states[P.places[i][2]])}</span>`})),
-    it => { pickedPlace = it.i; $('c-place').value = placeName(P.places[it.i]); $('c-college').focus(); });
+    it => { pickedPlace = it.i; $('c-place').value = placeName(P.places[it.i]); $('c-place').blur(); });   // stay put: the college list would cover Send
   $('c-place').addEventListener('input', () => { pickedPlace = null; });                // typing again means picking again
   dropdown($('c-college'), $('c-colleges'), async text => {
     if (pickedPlace == null) return [];
@@ -1317,14 +1321,16 @@ async function openCityForm() {
     if (pickedPlace == null) { $('c-place').focus(); return tell('Pick your city from the list.'); }
     const email = $('c-tell').checked ? $('c-email').value.trim() : '';
     if ($('c-tell').checked && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { $('c-email').focus(); return tell('Check your email address, or untick the box.'); }
-    if (!botToken) return tell(botWidget === null ? 'Couldn’t load the bot check. Reload and try again.' : 'Checking you’re not a bot. Try again in a second.');
     send.disabled = true; send.textContent = 'Sending…';
     try {
+      const token = await waitForBot(20000);
+      if (!token) return tell(botError === 'script' ? 'Couldn’t load the bot check. Reload, or turn off an ad blocker.'
+        : `The bot check didn’t finish${botError ? ` (error ${botError})` : ''}. Try again.`);
       const r = await fetch(CITY_API, {method: 'POST', headers: {'content-type': 'application/json'},
-        body: JSON.stringify({place: P.places[pickedPlace][0], college: $('c-college').value.trim(), email, device, token: botToken})});
+        body: JSON.stringify({place: P.places[pickedPlace][0], college: $('c-college').value.trim(), email, device, token})});
       const a = await r.json().catch(() => ({}));
       if (!r.ok) return tell(r.status === 429 ? 'Too many requests from here. Try again later.'
-        : r.status === 403 ? 'The bot check didn’t pass. Try again.' : 'Couldn’t send that. Try again in a minute.');
+        : `Couldn’t send that (${a.error || 'error ' + r.status}). Try again in a minute.`);
       try { localStorage.setItem('rent-it-asked', JSON.stringify([...new Set([...asked(), P.places[pickedPlace][0]])])); } catch {}
       tell(a.already ? `You already asked for ${a.place}. ${a.requests} so far.` : `You’re #${a.requests} for ${a.place}. Thanks!`);
       $('c-email').value = ''; $('c-tell').checked = false; $('c-mail').hidden = true;
