@@ -14,10 +14,16 @@ live, which takes much longer, and you need to be online.
 `.github/workflows/snapshot.yml` runs it every night and after every change to `main`, then publishes the site.
 To make one yourself: `node scripts/make-snapshot.mjs` (needs Node 22).
 
+## City requests
+Students in other college towns can ask for Rent it! there. Requests are saved in Supabase
+(`supabase/setup.sql`, `supabase/functions/request-city`) behind a Cloudflare Turnstile bot check.
+The city list, `assets/places.json`, is built with `node scripts/make-places.mjs`.
+
 ## Data
 - City of Buffalo Open Data: 2026 Assessment Roll, Code Violations, Rental Registry
 - FEMA USA Structures (building outlines)
 - NFTA schedule data (bus and Metro stops)
 - OpenStreetMap contributors, via OpenFreeMap (streets, UB Stampede stops)
+- U.S. Census Bureau population estimates and Department of Education IPEDS (city and college list)
 
 Some records are out of date or wrong. Check with the landlord or the city before signing a lease.

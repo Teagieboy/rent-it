@@ -13,7 +13,7 @@ keep commits small with clear messages, and say what to check after each change.
   (black ground, white roads, bold street names). Font: Overpass (Google Fonts).
 - The code is split into numbered STEP comments (1 ask, 2 load houses, 3 match outlines,
   4 draw map, 5 full record, 6 owner view, 7 search, 8 links (#h= #o= #c= #how),
-  9 opening screen, 10 filters, 11 corrections, 12 transit, 13 results list).
+  9 opening screen, 10 filters, 11 corrections, 12 transit, 13 results list, 14 city requests).
 
 ## Data (all public)
 - Loading: a nightly GitHub Action (`.github/workflows/snapshot.yml`) runs `scripts/make-snapshot.mjs`, which asks
@@ -35,6 +35,25 @@ keep commits small with clear messages, and say what to check after each change.
 - Walk time = straight-line distance to the South Campus edge × 1.3 ÷ 80 m/min.
 - Known gaps: two-family houses list total bedrooms for both units; some bedroom counts are wrong;
   108 Merrimac is filed under 110 Merrimac (search has a fallback for this).
+
+## City requests ("Want Rent it! in your city?", STEP 14)
+- Link on the opening screen and in How it works opens `#city`. Students pick a city and college from
+  `assets/places.json` (built by `scripts/make-places.mjs` from Census + Department of Education lists; run it by hand
+  about once a year). Place ids look like `NY:ithaca`; the `key()` rule exists twice (script + STEP 14): change both.
+- Database: Supabase project `mxtugdqpacjgncekpasn` (free tier). `supabase/setup.sql` makes `city_requests`
+  (locked by row level security: the public key can't read or write it), `leaderboard()` (counts only, public)
+  and `city_rank()` (private). Re-running setup.sql is safe. Paste it in SQL Editor → Run.
+- `supabase/functions/request-city/index.ts` (Edge Function, "Verify JWT" OFF) checks: our website only, the
+  Turnstile bot check, 5 an hour / 20 a day per address, the city and college are on the list. One request per
+  browser and per email per city. Internet addresses and browser ids are stored scrambled (SHA-256 with a salt).
+  To change it: edit the file here, then paste it into Supabase (Edge Functions → request-city → Code) and Deploy.
+- Keys: the Supabase URL, publishable key and Turnstile site key are public and live in index.html. The Turnstile
+  SECRET is only in Supabase (Edge Functions → Secrets → `TURNSTILE_SECRET`). Never put a secret key in the repo.
+- A new domain needs adding in three places: Turnstile widget hostnames (Cloudflare), `SITES` in request-city,
+  and `PLACES_URL` there if the old address stops working.
+- `.github/workflows/keepalive.yml` pings the database every Monday (free projects pause after 7 idle days).
+- Emails: only with the "Email me" box ticked (`wants_updates`, `consent_at`). Teague reads them in Table Editor
+  and exports CSV. Any launch email needs an unsubscribe line (CAN-SPAM). Never show emails on the site.
 
 ## Rules we've decided
 - Don't scrape Zillow, Realtor.com or other listing sites. Bedrooms come from the city, fixed by user corrections.
@@ -98,6 +117,7 @@ North Campus and most of Main Street between the campuses are in the Town of Amh
     with a "Key" button (58 px instead of 211) and the zoom buttons are hidden (pinch to zoom, Teague's call).
 11. DONE (Dec 2026): "?" button at the end of the key's top row opens a "How to use Rent it!" card (#help):
     4 short lines + "Got it" / "How it works". Opens by itself once per device on first entry (localStorage `rent-it-helped`).
+12. DONE (Dec 2026): "Want Rent it! in your city?" city requests (see the City requests section).
 Ideas to stand out later: landlord report card, group/roommate mode, walk-time zones, "public records, not ads".
 
 ## Coverage plan (decided Dec 2026)
