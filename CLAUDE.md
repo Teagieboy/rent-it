@@ -59,6 +59,9 @@ keep commits small with clear messages, and say what to check after each change.
 - Don't scrape Zillow, Realtor.com or other listing sites. Bedrooms come from the city, fixed by user corrections.
   Rent will come from a survey Teague is collecting from students.
 - Privacy: show owner names only for registered rentals or companies. Owner-occupied homes stay anonymous.
+- Owner addresses (Feature 2a, Dec 2026): companies show the tax-bill mailing street + city + ZIP (mail3, mail4,
+  mail_zipcode) and a NY State business lookup link. Never show mail1/mail2 ("C/O" a person, "ATTN").
+  People never get an address shown, even for registered rentals (Teague's call). Others: "Owned by a private landlord".
 - Corrections live in the visitor's browser (localStorage `rent-it-corrections`) and a copy goes to Teague's private
   Google Sheet via `scripts/corrections-sheet.gs` (Apps Script web app; its URL is `SHEET` in STEP 11, empty = off).
   Copies wait in localStorage `rent-it-outbox` until the script answers "ok" (any other reply = retry next visit). Teague reviews rows by hand; showing approved ones to
@@ -118,6 +121,8 @@ North Campus and most of Main Street between the campuses are in the Town of Amh
 11. DONE (Dec 2026): "?" button at the end of the key's top row opens a "How to use Rent it!" card (#help):
     4 short lines + "Got it" / "How it works". Opens by itself once per device on first entry (localStorage `rent-it-helped`).
 12. DONE (Dec 2026): "Want Rent it! in your city?" city requests (see the City requests section).
+13. DONE (Dec 2026): Feature 2a: company tax-bill address + NY State lookup on the house panel and owner view
+    (findMailing/companyInfo in STEP 5). Next: 2b landlord claims, 2c message relay (need the domain).
 Ideas to stand out later: landlord report card, group/roommate mode, walk-time zones, "public records, not ads".
 
 ## Coverage plan (decided Dec 2026)
