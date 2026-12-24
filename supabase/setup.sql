@@ -28,6 +28,8 @@ create index if not exists city_requests_by_place on public.city_requests (place
 -- Lock the table. With row level security on and no policies, the public keys can't touch it.
 alter table public.city_requests enable row level security;
 revoke all on public.city_requests from anon, authenticated;
+-- request-city signs in as service_role. Newer Supabase projects don't give it new tables by itself.
+grant select, insert on public.city_requests to service_role;
 
 -- The "Most requested" list: counts only
 create or replace function public.leaderboard(top int default 10)
