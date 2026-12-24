@@ -1272,9 +1272,12 @@ function dropdown(input, list, suggest, choose) {
   input.addEventListener('blur', () => { items = []; draw(); });
 }
 
-// Where requests go: the request-city program in Supabase (supabase/functions/request-city).
-// The Turnstile site key is public: it only lets this site show the bot check.
-const CITY_API = 'https://mxtugdqpacjgncekpasn.supabase.co/functions/v1/request-city';
+// Where requests go: the request-city program in Supabase (supabase/functions/request-city),
+// and where the "Most requested" counts come from: leaderboard() in supabase/setup.sql.
+// All three keys are public: the publishable key can only read those counts, and the
+// Turnstile site key only lets this site show the bot check.
+const SUPABASE = 'https://mxtugdqpacjgncekpasn.supabase.co', SUPABASE_KEY = 'sb_publishable_kDNy35JIK0zGIUlHOPv2Ow_LH-Bbd08';
+const CITY_API = SUPABASE + '/functions/v1/request-city';
 const TURNSTILE_KEY = '0x4AAAAAAG_ZEJ5ndj6_teYk';
 const remember = (name, make) => { try { return localStorage.getItem(name) || (localStorage.setItem(name, make()), localStorage.getItem(name)); } catch { return make(); } };
 const device = remember('rent-it-device', () => crypto.randomUUID());                 // one request per city per browser
@@ -1318,11 +1321,12 @@ async function openCityForm() {
     send.disabled = true; send.textContent = 'Sending…';
     try {
       const r = await fetch(CITY_API, {method: 'POST', headers: {'content-type': 'application/json'},
-        body: JSON.stringify({place_id: P.places[pickedPlace][0], college: $('c-college').value.trim(), email, device, token: botToken})});
+        body: JSON.stringify({place: P.places[pickedPlace][0], college: $('c-college').value.trim(), email, device, token: botToken})});
       const a = await r.json().catch(() => ({}));
-      if (!r.ok) return tell(a.error || 'Couldn’t send that. Try again in a minute.');
+      if (!r.ok) return tell(r.status === 429 ? 'Too many requests from here. Try again later.'
+        : r.status === 403 ? 'The bot check didn’t pass. Try again.' : 'Couldn’t send that. Try again in a minute.');
       try { localStorage.setItem('rent-it-asked', JSON.stringify([...new Set([...asked(), P.places[pickedPlace][0]])])); } catch {}
-      tell(a.again ? `You already asked for ${a.place_name}. ${a.count} so far.` : `You’re #${a.count} for ${a.place_name}. Thanks!`);
+      tell(a.already ? `You already asked for ${a.place}. ${a.requests} so far.` : `You’re #${a.requests} for ${a.place}. Thanks!`);
       $('c-email').value = ''; $('c-tell').checked = false; $('c-mail').hidden = true;
       drawBoard();
     } catch { tell('Couldn’t reach Rent it!. Check your connection and try again.'); }
@@ -1330,10 +1334,11 @@ async function openCityForm() {
   };
 }
 
-// The "Most requested" list: city names and counts from request-city, with your cities in green
+// The "Most requested" list: city names and counts from leaderboard(), with your cities in green
 async function drawBoard() {
   try {
-    const r = await fetch(CITY_API); if (!r.ok) throw new Error('error ' + r.status);
+    const r = await fetch(SUPABASE + '/rest/v1/rpc/leaderboard', {method: 'POST', headers: {apikey: SUPABASE_KEY, 'content-type': 'application/json'}, body: '{"top":10}'});
+    if (!r.ok) throw new Error('error ' + r.status);
     const top = await r.json(), mine = asked();
     $('board').innerHTML = top.length ? top.map(c => `<li${mine.includes(c.place_id) ? ' class="yours"' : ''}>${safe(c.place_name)} <b>${c.requests}</b></li>`).join('')
       : '<li class="soft">No requests yet. Be the first.</li>';
